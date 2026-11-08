@@ -2,7 +2,7 @@
 
 import { useAuth } from "@/lib/auth-context"
 import { useRouter } from "next/navigation"
-import { Sidebar } from "@/components/layout/sidebar"
+import Link from "next/link"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { useState, useEffect } from "react"
 import { Briefcase, MapPin } from "lucide-react"
@@ -58,7 +58,7 @@ export default function DeveloperProjectsPage() {
 
   if (loading) {
     return (
-      <div className="flex h-screen bg-background items-center justify-center">
+      <div className="flex min-h-[60vh] items-center justify-center">
         <p className="text-foreground">Loading projects...</p>
       </div>
     )
@@ -66,27 +66,25 @@ export default function DeveloperProjectsPage() {
 
   if (error) {
     return (
-      <div className="flex h-screen bg-background items-center justify-center">
+      <div className="flex min-h-[60vh] items-center justify-center">
         <p className="text-destructive">{error}</p>
       </div>
     )
   }
 
   return (
-    <div className="flex h-screen bg-background">
-      <Sidebar currentPath={currentPath} />
-
-      <div className="flex-1 overflow-auto">
+    <div className="flex min-h-full">
+      <div className="flex-1 min-w-0">
         {/* Top Bar */}
         <div className="bg-card border-b border-border sticky top-0 z-10">
-          <div className="px-8 py-4">
+          <div className="px-4 md:px-8 py-3 md:py-4">
             <h1 className="text-2xl font-bold text-foreground">My Projects</h1>
             <p className="text-sm text-muted-foreground">Active projects and current milestones</p>
           </div>
         </div>
 
         {/* Main Content */}
-        <div className="p-8">
+        <div className="p-4 md:p-8">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {projects.length === 0 ? (
               <p className="text-muted-foreground">No projects found.</p>

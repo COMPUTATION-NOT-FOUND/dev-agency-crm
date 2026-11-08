@@ -1,27 +1,32 @@
 import type React from "react"
-import type { Metadata } from "next"
-import { Geist, Geist_Mono } from "next/font/google"
+import type { Metadata, Viewport } from "next"
+import { Public_Sans } from "next/font/google"
+import { Toaster } from "sonner"
 import "./globals.css"
 import { AuthProvider } from "@/lib/auth-context"
+import { ConfirmProvider } from "@/components/confirm-dialog"
 
-const _geist = Geist({ subsets: ["latin"] })
-const _geistMono = Geist_Mono({ subsets: ["latin"] })
+const publicSans = Public_Sans({ subsets: ["latin"], variable: "--font-public-sans", display: "swap" })
 
 export const metadata: Metadata = {
-  title: "ProjectHub CRM",
-  description: "B2B CRM and Project Management System",
-  generator: "v0.app",
+  title: "Lumen Labs CRM",
+  description: "Client, proposal and project tracking for a software house, from first pitch to paid invoice.",
 }
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode
-}>) {
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: "#f4f7fb",
+}
+
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body className={`font-sans antialiased`}>
-        <AuthProvider>{children}</AuthProvider>
+    <html lang="en" className={publicSans.variable}>
+      <body className="font-sans antialiased">
+        <AuthProvider>
+          <ConfirmProvider>{children}</ConfirmProvider>
+        </AuthProvider>
+        <Toaster position="top-right" richColors closeButton />
       </body>
     </html>
   )

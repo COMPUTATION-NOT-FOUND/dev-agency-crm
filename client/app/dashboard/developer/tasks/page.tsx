@@ -2,7 +2,6 @@
 
 import { useAuth } from "@/lib/auth-context"
 import { useRouter } from "next/navigation"
-import { Sidebar } from "@/components/layout/sidebar"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { CheckCircle, AlertCircle, Clock, List } from "lucide-react"
@@ -88,20 +87,18 @@ export default function TasksPage() {
     return acc;
   }, {} as Record<string, Task[]>);
 
-  if (loading) return <div className="flex h-screen bg-background items-center justify-center"><p className="text-foreground">Loading tasks...</p></div>
-  if (error) return <div className="flex h-screen bg-background items-center justify-center"><p className="text-destructive">{error}</p></div>
+  if (loading) return <div className="flex min-h-[60vh] items-center justify-center"><p className="text-foreground">Loading tasks...</p></div>
+  if (error) return <div className="flex min-h-[60vh] items-center justify-center"><p className="text-destructive">{error}</p></div>
 
   return (
-    <div className="flex h-screen bg-background">
-      <Sidebar currentPath={currentPath} />
-      <div className="flex-1 overflow-auto">
+    <div className="flex min-h-full">      <div className="flex-1 min-w-0">
         <div className="bg-card border-b border-border sticky top-0 z-10">
-          <div className="px-8 py-4">
+          <div className="px-4 md:px-8 py-3 md:py-4">
             <h1 className="text-2xl font-bold text-foreground">My Tasks</h1>
             <p className="text-sm text-muted-foreground">Tasks grouped by Milestone</p>
           </div>
         </div>
-        <div className="p-8 space-y-8">
+        <div className="p-4 md:p-8 space-y-8">
           {Object.keys(tasksByMilestone).length === 0 ? (
             <p className="text-muted-foreground">No tasks found.</p>
           ) : (

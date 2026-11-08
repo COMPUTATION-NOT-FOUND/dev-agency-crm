@@ -2,12 +2,13 @@
 
 import { useAuth } from "@/lib/auth-context"
 import { useRouter } from "next/navigation"
-import { Sidebar } from "@/components/layout/sidebar"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Plus, Search } from "lucide-react"
 import Link from "next/link"
+import { notify } from "@/lib/notify"
+import { confirmAction } from "@/components/confirm-dialog"
 import { useState, useEffect } from "react" // Import useEffect
 import {
   Dialog,
@@ -102,11 +103,11 @@ export default function TeamPage() {
         setNewRole("developer")
         fetchTeam() // Refresh list
       } else {
-        alert(data.error || "Failed to create team member")
+        notify(data.error || "Failed to create team member")
       }
     } catch (err) {
       console.error("Error adding member:", err)
-      alert("An error occurred")
+      notify("An error occurred")
     } finally {
       setAddLoading(false)
     }
@@ -116,11 +117,11 @@ export default function TeamPage() {
     const newStatus = currentStatus === 'Active' ? 'Inactive' : 'Active';
 
     if (newStatus === 'Inactive' && workload > 0) {
-        alert("Cannot deactivate a team member with active workload. Please reassign their projects/tasks first.");
+        notify("Cannot deactivate a team member with active workload. Please reassign their projects/tasks first.");
         return;
     }
 
-    if (!confirm(`Are you sure you want to set ${memberId} to ${newStatus}?`)) return;
+    if (!await confirmAction(`Are you sure you want to set ${memberId} to ${newStatus}?`)) return;
 
     try {
         const res = await fetch(`/api/admin/users/${memberId}/status`, {
@@ -130,14 +131,14 @@ export default function TeamPage() {
         });
 
         if (res.ok) {
-            alert(`User status updated to ${newStatus}.`);
+            notify(`User status updated to ${newStatus}.`);
             fetchTeam(); // Refresh list
         } else {
-            alert("Failed to update user status.");
+            notify("Failed to update user status.");
         }
     } catch (err) {
         console.error("Error updating user status:", err);
-        alert("Error updating user status.");
+        notify("Error updating user status.");
     }
   }
 
@@ -149,7 +150,7 @@ export default function TeamPage() {
 
   if (loading) {
     return (
-      <div className="flex h-screen bg-background items-center justify-center">
+      <div className="flex min-h-[60vh] items-center justify-center">
         <p className="text-foreground">Loading team members...</p>
       </div>
     )
@@ -157,20 +158,18 @@ export default function TeamPage() {
 
   if (error) {
     return (
-      <div className="flex h-screen bg-background items-center justify-center">
+      <div className="flex min-h-[60vh] items-center justify-center">
         <p className="text-destructive">{error}</p>
       </div>
     )
   }
 
   return (
-    <div className="flex h-screen bg-background">
-      <Sidebar currentPath={currentPath} />
-
-      <div className="flex-1 overflow-auto">
+    <div className="flex min-h-full">
+      <div className="flex-1 min-w-0">
         {/* Top Bar */}
         <div className="bg-card border-b border-border sticky top-0 z-10">
-          <div className="px-8 py-4 flex justify-between items-center">
+          <div className="px-4 md:px-8 py-3 md:py-4 flex justify-between items-center">
             <div>
               <h1 className="text-2xl font-bold text-foreground">Team Management</h1>
               <p className="text-sm text-muted-foreground">Manage team members and workload</p>
@@ -183,7 +182,7 @@ export default function TeamPage() {
         </div>
 
         {/* Main Content */}
-        <div className="p-8">
+        <div className="p-4 md:p-8">
           {/* Search */}
           <div className="mb-6 flex gap-4">
             <div className="flex-1 relative">

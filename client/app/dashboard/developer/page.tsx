@@ -1,261 +1,148 @@
 "use client"
-import { useState, useEffect } from "react" // Import useEffect
-import { useAuth } from "@/lib/auth-context"
-import { useRouter } from "next/navigation"
-import { Sidebar } from "@/components/layout/sidebar"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { CheckCircle, Clock, AlertCircle } from "lucide-react"
+
+import { useEffect } from "react"
 import Link from "next/link"
-import { format } from "date-fns" // For date comparison
+import { useRouter } from "next/navigation"
+import { Loader2 } from "lucide-react"
+import { useAuth } from "@/lib/auth-context"
+import { useJson } from "@/lib/use-json"
+import { PageHeader, Stat } from "@/components/page-header"
+import { AttentionList, daysUntil, dueWords, greeting, todayLong, type AttentionItem } from "@/components/attention-list"
+import { ActivityFeed } from "@/components/activity-feed"
+import { StatusBadge } from "@/components/status-badge"
 import { UpcomingMeetingsWidget } from "@/components/dashboard/upcoming-meetings-widget"
-import { UpcomingDeadlinesWidget } from "@/components/dashboard/upcoming-deadlines-widget"
 
 interface Task {
-  id: number;
-  title: string;
-  project: string;
-  due: string; // Date string (YYYY-MM-DD)
-  status: string;
-  priority: string;
+  id: number
+  title: string
+  project: string
+  due: string | null
+  status: string
+  priority: string
+  milestone: string
 }
+interface Project {
+  id: number
+  name: string
+  client: string
+  status: string
+  currentmilestone: string | null
+}
+
+const PRIORITY: Record<string, number> = { High: 0, Medium: 1, Low: 2 }
+const byDue = (a: Task, b: Task) => (a.due ?? "9999").localeCompare(b.due ?? "9999") || (PRIORITY[a.priority] ?? 3) - (PRIORITY[b.priority] ?? 3)
 
 export default function DeveloperDashboard() {
   const { user, isLoggedIn } = useAuth()
   const router = useRouter()
-  const [currentPath] = useState("/dashboard/developer")
-
-  const [tasks, setTasks] = useState<Task[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [activeTasksCount, setActiveTasksCount] = useState(0)
-  const [completedTasksCount, setCompletedTasksCount] = useState(0)
-  const [overdueTasksCount, setOverdueTasksCount] = useState(0)
+  const ok = isLoggedIn && user?.role === "developer"
+  const q = ok ? `?userId=${user!.id}` : ""
+  const tasks = useJson<Task[]>(ok ? `/api/developer-tasks${q}` : null, [])
+  const projects = useJson<Project[]>(ok ? `/api/developer-projects${q}` : null, [])
 
   useEffect(() => {
-    if (!isLoggedIn || user?.role !== "developer") {
-      router.push("/")
-      return
-    }
+    if (!ok) router.push("/")
+  }, [ok, router])
+  if (!ok) return null
 
-    const fetchTasks = async () => {
-      try {
-        setLoading(true)
-        const response = await fetch(`/api/developer-tasks?userId=${user?.id}`)
-        if (!response.ok) {
-          throw new Error(`HTTP error! status: ${response.status}`)
-        }
-        const data = await response.json()
-        setTasks(data)
+  const open = (tasks.data ?? []).filter((t) => t.status !== "done").sort(byDue)
+  const overdue = open.filter((t) => t.due && daysUntil(t.due) < 0)
+  const doing = open.filter((t) => t.status === "in_progress" && !overdue.includes(t))
+  const thisWeek = open.filter((t) => t.status !== "in_progress" && t.due && daysUntil(t.due) >= 0 && daysUntil(t.due) <= 7)
+  const doneCount = (tasks.data ?? []).length - open.length
 
-        // Calculate stats
-        const now = new Date()
-        let active = 0
-        let completed = 0
-        let overdue = 0
-
-        data.forEach((task: Task) => {
-          if (task.status.toLowerCase() === "done") {
-            completed++
-          } else {
-            active++
-            const dueDate = new Date(task.due)
-            if (dueDate < now) {
-              overdue++
-            }
-          }
-        })
-
-        setActiveTasksCount(active)
-        setCompletedTasksCount(completed)
-        setOverdueTasksCount(overdue)
-
-      } catch (err) {
-        console.error("Failed to fetch developer tasks:", err)
-        setError("Failed to load tasks.")
-      } finally {
-        setLoading(false)
-      }
-    }
-
-    if (user?.id) { // Only fetch if user ID is available
-      fetchTasks()
-    }
-  }, [isLoggedIn, user?.role, user?.id, router])
-
-  if (!isLoggedIn || user?.role !== "developer") {
-    return null
-  }
-
-  const getStatusBadge = (status: string) => {
-    switch (status.toLowerCase()) {
-      case "todo":
-        return "bg-muted text-muted-foreground"
-      case "in_progress":
-        return "bg-primary/20 text-primary"
-      case "done":
-        return "bg-chart-3/20 text-chart-3"
-      default:
-        return "bg-muted text-muted-foreground"
-    }
-  }
-
-  const getPriorityBadge = (priority: string) => {
-    switch (priority.toLowerCase()) {
-      case "high":
-        return "bg-destructive/20 text-destructive"
-      case "medium":
-        return "bg-accent/20 text-accent"
-      case "low":
-        return "bg-primary/20 text-primary"
-      default:
-        return "bg-muted text-muted-foreground"
-    }
-  }
-
-  const getDisplayStatus = (status: string) => {
-    switch (status.toLowerCase()) {
-      case "todo":
-        return "Pending"
-      case "in_progress":
-        return "In Progress"
-      case "done":
-        return "Completed"
-      default:
-        return status
-    }
-  }
-
-  const isTaskOverdue = (task: Task) => {
-    if (task.status.toLowerCase() === "done") return false;
-    const today = new Date();
-    today.setHours(0, 0, 0, 0); // Normalize today's date
-    const dueDate = new Date(task.due);
-    dueDate.setHours(0, 0, 0, 0); // Normalize due date
-    return dueDate < today;
-  };
-
-
-  if (loading) {
-    return (
-      <div className="flex h-screen bg-background items-center justify-center">
-        <p className="text-foreground">Loading dashboard...</p>
-      </div>
-    )
-  }
-
-  if (error) {
-    return (
-      <div className="flex h-screen bg-background items-center justify-center">
-        <p className="text-destructive">{error}</p>
-      </div>
-    )
-  }
-
+  const row = (t: Task, tone: AttentionItem["tone"], action: string): AttentionItem => ({
+    key: `t${t.id}`,
+    tone,
+    title: t.title,
+    detail: `${t.project} · ${t.priority} priority${t.due ? ` · ${dueWords(t.due)}` : ""}`,
+    href: "/dashboard/developer/tasks",
+    action,
+  })
+  const items = [
+    ...overdue.map((t) => row(t, "bad", "Finish")),
+    ...doing.map((t) => row(t, "info", "Continue")),
+    ...thisWeek.map((t) => row(t, "stale", "Start")),
+  ]
+  const upNext = open.filter((t) => !items.some((i) => i.key === `t${t.id}`)).slice(0, 4)
+  const error = tasks.error || projects.error
 
   return (
-    <div className="flex h-screen bg-background">
-      <Sidebar currentPath={currentPath} />
-
-      <div className="flex-1 overflow-auto">
-        {/* Top Bar */}
-        <div className="bg-card border-b border-border sticky top-0 z-10">
-          <div className="px-8 py-4">
-            <h1 className="text-2xl font-bold text-foreground">My Tasks</h1>
-            <p className="text-sm text-muted-foreground">Assigned tasks and milestones</p>
-          </div>
+    <div className="min-h-full">
+      <PageHeader title={greeting(user?.name)} subtitle={todayLong()} />
+      <div className="space-y-6 p-4 md:p-8">
+        {error && <p className="text-sm text-bad">{error}</p>}
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <Stat label="Overdue" value={overdue.length} tone={overdue.length ? "bad" : "ok"} hint={overdue.length ? "Finish or flag these first" : "Nothing late"} />
+          <Stat label="In progress" value={doing.length + overdue.filter((t) => t.status === "in_progress").length} />
+          <Stat label="Due this week" value={thisWeek.length} tone={thisWeek.length ? "stale" : undefined} />
+          <Stat label="Done" value={doneCount} hint={`of ${(tasks.data ?? []).length} tasks`} />
         </div>
 
-        {/* Main Content */}
-        <div className="p-8">
-          {/* Stats Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-            <Card className="bg-card border border-border">
-              <CardContent className="pt-6">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <p className="text-sm text-muted-foreground mb-2">Active Tasks</p>
-                    <p className="text-3xl font-bold text-foreground">{activeTasksCount}</p>
-                  </div>
-                  <div className="p-3 bg-primary/10 rounded-lg">
-                    <Clock className="text-primary" size={24} />
-                  </div>
+        <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
+          <div className="space-y-6">
+            {tasks.loading ? (
+              <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
+                <Loader2 size={16} className="animate-spin" aria-hidden /> Loading your tasks…
+              </p>
+            ) : (
+              <AttentionList items={items} title="Your work today" max={8} allClear="Nothing late or due this week." />
+            )}
+            {upNext.length > 0 && (
+              <section className="rounded-lg border border-border bg-card p-4 md:p-5">
+                <div className="mb-3 flex items-baseline justify-between">
+                  <h2 className="text-base font-semibold text-foreground">Up next</h2>
+                  <Link href="/dashboard/developer/tasks" className="text-sm text-primary hover:underline">
+                    All tasks
+                  </Link>
                 </div>
-              </CardContent>
-            </Card>
-
-            <Card className="bg-card border border-border">
-              <CardContent className="pt-6">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <p className="text-sm text-muted-foreground mb-2">Completed</p>
-                    <p className="text-3xl font-bold text-foreground">{completedTasksCount}</p>
-                  </div>
-                  <div className="p-3 bg-chart-3/10 rounded-lg">
-                    <CheckCircle className="text-chart-3" size={24} />
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="bg-card border border-border">
-              <CardContent className="pt-6">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <p className="text-sm text-muted-foreground mb-2">Overdue</p>
-                    <p className="text-3xl font-bold text-foreground">{overdueTasksCount}</p>
-                  </div>
-                  <div className="p-3 bg-destructive/10 rounded-lg">
-                    <AlertCircle className="text-destructive" size={24} />
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+                <ul className="divide-y divide-border text-sm">
+                  {upNext.map((t) => (
+                    <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                      <span className="min-w-0">
+                        <span className="block truncate text-foreground">{t.title}</span>
+                        <span className="block text-xs text-muted-foreground">
+                          {t.project}
+                          {t.due ? ` · ${dueWords(t.due)}` : ""}
+                        </span>
+                      </span>
+                      <StatusBadge status={t.status} />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            <ActivityFeed limit={8} title="What happened lately" />
           </div>
 
-          {/* Widgets */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8 h-64">
-            <UpcomingMeetingsWidget userId={user?.id || 0} role="developer" />
-            <UpcomingDeadlinesWidget userId={user?.id || 0} role="developer" />
+          <div className="space-y-6">
+            <UpcomingMeetingsWidget userId={user!.id} role="developer" />
+            <section className="rounded-lg border border-border bg-card p-4 md:p-5">
+              <h2 className="mb-3 text-base font-semibold text-foreground">Projects you're on</h2>
+              {(projects.data ?? []).length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  {projects.loading ? "Loading…" : "None yet."}
+                </p>
+              ) : (
+                <ul className="space-y-3 text-sm">
+                  {projects.data!.map((p) => (
+                    <li key={p.id}>
+                      <Link href={`/dashboard/developer/projects/${p.id}`} className="group flex items-center justify-between gap-2">
+                        <span className="min-w-0">
+                          <span className="block truncate font-medium text-foreground group-hover:text-primary">{p.name}</span>
+                          <span className="block truncate text-xs text-muted-foreground">
+                            {p.client}
+                            {p.currentmilestone ? ` · now: ${p.currentmilestone}` : ""}
+                          </span>
+                        </span>
+                        <StatusBadge status={p.status} />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
           </div>
-
-          {/* Tasks List */}
-          <Card className="bg-card border border-border mb-8">
-            <CardHeader>
-              <CardTitle className="text-foreground">Assigned Tasks</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-3">
-                {tasks.length === 0 ? (
-                  <p className="text-muted-foreground">No tasks assigned.</p>
-                ) : (
-                  tasks.map((task) => (
-                    <div key={task.id} className="p-4 bg-secondary rounded-lg border border-border">
-                      <div className="flex items-start justify-between">
-                        <div className="flex-1">
-                          <p className="font-medium text-foreground">{task.title}</p>
-                          <p className="text-xs text-muted-foreground mt-1">{task.project}</p>
-                        </div>
-                        <span className={`px-2 py-1 rounded text-xs font-medium ${getPriorityBadge(task.priority)}`}>
-                          {task.priority}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between mt-3">
-                        <span className={`px-2 py-1 rounded text-xs font-medium ${getStatusBadge(task.status)}`}>
-                          {getDisplayStatus(task.status)}
-                        </span>
-                        <p className={`text-xs ${isTaskOverdue(task) ? "text-destructive" : "text-muted-foreground"}`}>
-                          Due: {task.due}
-                        </p>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-            </CardContent>
-          </Card>
-
-
         </div>
       </div>
     </div>

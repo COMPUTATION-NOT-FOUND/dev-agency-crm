@@ -64,6 +64,13 @@ for (const [type, name] of invalid.rows) {
   failed++
   console.error(`  ${type} ${name} is invalid`)
 }
+if (!failed && !process.argv.includes('--no-seed')) {
+  // The seed inserts in bulk, so the triggers stamp every event with today's date.
+  // Flag late invoices, then rebuild the project history with the seeded dates.
+  await conn.execute(`DECLARE n NUMBER; BEGIN mark_overdue_invoices(n); rebuild_project_events; END;`)
+  const events = await conn.execute(`SELECT COUNT(*) FROM project_events`)
+  console.log(`project history: ${events.rows[0][0]} events`)
+}
 await conn.close()
 if (failed) {
   console.error(`${failed} problem(s)`)

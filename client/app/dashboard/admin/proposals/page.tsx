@@ -3,7 +3,6 @@
 import { useState, useEffect } from "react" // Import useEffect
 import { useAuth } from "@/lib/auth-context"
 import { useRouter } from "next/navigation"
-import { Sidebar } from "@/components/layout/sidebar"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -25,6 +24,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
+import { notify } from "@/lib/notify"
 
 interface Proposal {
   id: number;
@@ -123,7 +123,7 @@ export default function ProposalsPage() {
       setComment("")
       fetchProposals()
     } catch (err) {
-      alert("Error approving proposal")
+      notify("Error approving proposal")
     } finally {
       setActionLoading(false)
     }
@@ -144,7 +144,7 @@ export default function ProposalsPage() {
       setComment("")
       fetchProposals()
     } catch (err) {
-      alert("Error rejecting proposal")
+      notify("Error rejecting proposal")
     } finally {
       setActionLoading(false)
     }
@@ -163,7 +163,7 @@ export default function ProposalsPage() {
       const data = await response.json()
       
       if (!response.ok) {
-        alert(data.error || "Failed to assign PM")
+        notify(data.error || "Failed to assign PM")
       } else {
         setIsAssignPmOpen(false)
         setSelectedPmId("")
@@ -171,7 +171,7 @@ export default function ProposalsPage() {
         fetchPms() // Refresh PM list to update counts
       }
     } catch (err) {
-      alert("Error assigning PM")
+      notify("Error assigning PM")
     } finally {
       setActionLoading(false)
     }
@@ -207,7 +207,7 @@ export default function ProposalsPage() {
 
   if (loading) {
     return (
-      <div className="flex h-screen bg-background items-center justify-center">
+      <div className="flex min-h-[60vh] items-center justify-center">
         <p className="text-foreground">Loading proposals...</p>
       </div>
     )
@@ -215,20 +215,18 @@ export default function ProposalsPage() {
 
   if (error) {
     return (
-      <div className="flex h-screen bg-background items-center justify-center">
+      <div className="flex min-h-[60vh] items-center justify-center">
         <p className="text-destructive">{error}</p>
       </div>
     )
   }
 
   return (
-    <div className="flex h-screen bg-background">
-      <Sidebar currentPath={currentPath} />
-
-      <div className="flex-1 overflow-auto">
+    <div className="flex min-h-full">
+      <div className="flex-1 min-w-0">
         {/* Top Bar */}
         <div className="bg-card border-b border-border sticky top-0 z-10">
-          <div className="px-8 py-4 flex justify-between items-center">
+          <div className="px-4 md:px-8 py-3 md:py-4 flex justify-between items-center">
             <div>
               <h1 className="text-2xl font-bold text-foreground">Proposals</h1>
               <p className="text-sm text-muted-foreground">Manage proposal lifecycle: Draft → Sent → Approved</p>
@@ -237,13 +235,13 @@ export default function ProposalsPage() {
         </div>
 
         {/* Main Content */}
-        <div className="p-8">
+        <div className="p-4 md:p-8">
           {/* Proposal Pipeline Stages */}
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
             {pipelineStages.map((item) => (
               <Card key={item.stage} className={`bg-card border border-border ${item.color}`}>
                 <CardContent className="pt-6 text-center">
-                  <p className="text-3xl font-bold text-foreground">{item.count}</p>
+                  <p className="text-2xl md:text-3xl font-bold text-foreground">{item.count}</p>
                   <p className="text-sm text-muted-foreground mt-1">{item.stage}</p>
                 </CardContent>
               </Card>
@@ -338,7 +336,7 @@ export default function ProposalsPage() {
                             {proposal.admincomments && (
                               <button 
                                 onClick={() => { setSelectedProposal(proposal); setIsCommentOpen(true); }}
-                                className="p-1 hover:bg-accent/20 rounded transition-colors text-accent"
+                                className="p-1 hover:bg-accent/20 rounded transition-colors text-primary"
                                 title="View Comments"
                               >
                                 <MessageSquare size={18} />
@@ -378,7 +376,7 @@ export default function ProposalsPage() {
                 </DialogDescription>
               </DialogHeader>
               <div className="space-y-4">
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
                     <h4 className="font-semibold text-sm text-muted-foreground">Client</h4>
                     <p className="text-foreground">{selectedProposal?.client}</p>
@@ -439,7 +437,7 @@ export default function ProposalsPage() {
                 {selectedProposal?.admincomments && (
                   <div>
                     <h4 className="font-semibold text-sm text-muted-foreground mb-2">Admin Comments</h4>
-                    <div className="p-4 bg-accent/10 border border-accent/20 rounded-md text-sm">
+                    <div className="p-4 bg-primary/10 border border-accent/20 rounded-md text-sm">
                       {selectedProposal.admincomments}
                     </div>
                   </div>

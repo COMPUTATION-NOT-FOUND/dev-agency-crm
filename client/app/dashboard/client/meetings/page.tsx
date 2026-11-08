@@ -2,7 +2,6 @@
 
 import { useAuth } from "@/lib/auth-context"
 import { useRouter } from "next/navigation"
-import { Sidebar } from "@/components/layout/sidebar"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Calendar, Clock, Users } from "lucide-react"
@@ -67,7 +66,7 @@ export default function ClientMeetingsPage() {
 
   if (loading) {
     return (
-      <div className="flex h-screen bg-background items-center justify-center">
+      <div className="flex min-h-[60vh] items-center justify-center">
         <p className="text-foreground">Loading meetings...</p>
       </div>
     )
@@ -75,20 +74,18 @@ export default function ClientMeetingsPage() {
 
   if (error) {
     return (
-      <div className="flex h-screen bg-background items-center justify-center">
+      <div className="flex min-h-[60vh] items-center justify-center">
         <p className="text-destructive">{error}</p>
       </div>
     )
   }
 
   return (
-    <div className="flex h-screen bg-background">
-      <Sidebar currentPath={currentPath} />
-
-      <div className="flex-1 overflow-auto">
+    <div className="flex min-h-full">
+      <div className="flex-1 min-w-0">
         {/* Top Bar */}
         <div className="bg-card border-b border-border sticky top-0 z-10">
-          <div className="px-8 py-4 flex justify-between items-center">
+          <div className="px-4 md:px-8 py-3 md:py-4 flex justify-between items-center">
             <div>
               <h1 className="text-2xl font-bold text-foreground">My Meetings</h1>
               <p className="text-sm text-muted-foreground">Upcoming meetings you are invited to</p>
@@ -97,7 +94,7 @@ export default function ClientMeetingsPage() {
         </div>
 
         {/* Main Content */}
-        <div className="p-8">
+        <div className="p-4 md:p-8">
           <div className="space-y-4">
             {meetings.length === 0 ? (
               <p className="text-muted-foreground">No upcoming meetings found.</p>

@@ -1,24 +1,25 @@
 "use client"
 
 import type React from "react"
-import { createContext, useContext, useState } from "react"
+import { createContext, useCallback, useContext, useEffect, useState } from "react"
 
 export type UserRole = "admin" | "pm" | "developer" | "client"
 
-interface User {
+export interface User {
   id: string
   email: string
   name: string
   role: UserRole
   company?: string
-  avatar?: string
 }
 
 interface AuthContextType {
   user: User | null
   isLoggedIn: boolean
-  login: (email: string, password: string) => Promise<boolean>
-  logout: () => void
+  /** False until the session cookie has been checked once. */
+  ready: boolean
+  login: (email: string, password: string) => Promise<{ ok: true; user: User } | { ok: false; error: string }>
+  logout: () => Promise<void>
   setUser: (user: User | null) => void
 }
 
@@ -26,60 +27,55 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
-  const [isLoggedIn, setIsLoggedIn] = useState(false)
+  const [ready, setReady] = useState(false)
 
-  const login = async (email: string, password: string): Promise<boolean> => {
-    try {
-      const response = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ email, password }),
-      });
-
-      if (response.ok) {
-        const userData = await response.json();
-        setUser(userData);
-        setIsLoggedIn(true);
-        return true;
-      } else {
-        let errorData = "Unknown error";
-        try {
-          const contentType = response.headers.get("content-type");
-          if (contentType && contentType.includes("application/json")) {
-            errorData = await response.json();
-          } else {
-            errorData = await response.text();
-          }
-        } catch (parseError) {
-          errorData = `Failed to parse error response as JSON or text: ${parseError}`;
-        }
-        console.error("Login failed:", errorData);
-        setUser(null);
-        setIsLoggedIn(false);
-        return false;
-      }
-    } catch (error) {
-      console.error("Error during login:", error);
-      setUser(null);
-      setIsLoggedIn(false);
-      return false;
+  useEffect(() => {
+    let cancelled = false
+    fetch("/api/auth/me")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((u) => {
+        if (!cancelled) setUser(u)
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setReady(true)
+      })
+    return () => {
+      cancelled = true
     }
-  };
+  }, [])
 
-  const logout = () => {
+  const login = useCallback(async (email: string, password: string) => {
+    try {
+      const response = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) return { ok: false as const, error: data.error || "Sign-in failed." }
+      setUser(data)
+      return { ok: true as const, user: data as User }
+    } catch {
+      return { ok: false as const, error: "Couldn't reach the server." }
+    }
+  }, [])
+
+  const logout = useCallback(async () => {
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {})
     setUser(null)
-    setIsLoggedIn(false)
-  }
+    window.location.href = "/"
+  }, [])
 
-  return <AuthContext.Provider value={{ user, isLoggedIn, login, logout, setUser }}>{children}</AuthContext.Provider>
+  return (
+    <AuthContext.Provider value={{ user, isLoggedIn: !!user, ready, login, logout, setUser }}>
+      {children}
+    </AuthContext.Provider>
+  )
 }
 
 export function useAuth() {
   const context = useContext(AuthContext)
-  if (context === undefined) {
-    throw new Error("useAuth must be used within AuthProvider")
-  }
+  if (context === undefined) throw new Error("useAuth must be used within AuthProvider")
   return context
 }

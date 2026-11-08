@@ -1,174 +1,104 @@
 "use client"
 
-import { useAuth } from "@/lib/auth-context"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Sidebar } from "@/components/layout/sidebar"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
-import { FileText, DollarSign, CheckCircle, Clock } from "lucide-react"
-import Link from "next/link"
-import { useState, useEffect } from "react"
+import { AlertTriangle, Loader2 } from "lucide-react"
+import { useAuth } from "@/lib/auth-context"
+import { notify } from "@/lib/notify"
+import { confirmAction } from "@/components/confirm-dialog"
+import { PageHeader, Stat, money } from "@/components/page-header"
+import { InvoiceList, daysLate, payInvoice, type InvoiceItem } from "@/components/invoice-list"
 
-interface Invoice {
-  id: number;
-  project: string;
-  amount: number;
-  date: string;
-  status: string;
-}
+type ClientInvoice = Omit<InvoiceItem, "issued"> & { date: string }
 
 export default function ClientInvoicesPage() {
   const { user, isLoggedIn } = useAuth()
   const router = useRouter()
-  const [currentPath] = useState("/dashboard/client/invoices")
+  const [invoices, setInvoices] = useState<InvoiceItem[] | null>(null)
+  const [error, setError] = useState("")
 
-  const [invoices, setInvoices] = useState<Invoice[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-
-  const fetchInvoices = async () => {
+  const load = useCallback(async () => {
     try {
-      setLoading(true)
-      const response = await fetch(`/api/client-invoices?userId=${user?.id}`)
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`)
-      }
-      const data = await response.json()
-      setInvoices(data)
-    } catch (err) {
-      console.error("Failed to fetch client invoices:", err)
-      setError("Failed to load invoices.")
-    } finally {
-      setLoading(false)
+      const res = await fetch("/api/client-invoices")
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || "Couldn't load your invoices.")
+      setInvoices((data as ClientInvoice[]).map(({ date, ...i }) => ({ ...i, issued: date })))
+      setError("")
+    } catch (e: any) {
+      setError(e.message)
     }
-  }
+  }, [])
 
   useEffect(() => {
     if (!isLoggedIn || user?.role !== "client") {
       router.push("/")
       return
     }
-    if (user?.id) {
-      fetchInvoices()
-    }
-  }, [isLoggedIn, user?.role, user?.id, router])
+    load()
+  }, [isLoggedIn, user?.role, router, load])
 
-  const handleMarkPaid = async (invoiceId: number) => {
-    if (!confirm("Are you sure you want to mark this invoice as paid?")) return;
+  const open = useMemo(() => (invoices ?? []).filter((i) => i.status === "pending" || i.status === "overdue"), [invoices])
+  const overdue = open.filter((i) => i.status === "overdue")
+  const owed = open.reduce((s, i) => s + Number(i.amount), 0)
 
-    try {
-      const res = await fetch(`/api/invoices/${invoiceId}/pay`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-      });
-
-      if (res.ok) {
-        alert("Invoice marked as paid.");
-        fetchInvoices(); // Refresh list
-      } else {
-        alert("Failed to mark invoice as paid.");
-      }
-    } catch (err) {
-      console.error("Error marking invoice paid:", err);
-      alert("Error marking invoice paid.");
-    }
+  const pay = async (inv: InvoiceItem) => {
+    const ok = await confirmAction({
+      title: `Pay invoice #${inv.id}`,
+      message: `Pay ${money(inv.amount)} for ${inv.project}? This demo records the payment straight away; no card is charged.`,
+      confirmLabel: `Pay ${money(inv.amount)}`,
+    })
+    if (!ok) return
+    const res = await payInvoice(inv.id)
+    notify(res.ok ? `Thanks, invoice #${inv.id} is paid.` : res.message || "Couldn't take the payment.")
+    if (res.ok) await load()
   }
 
-  if (!isLoggedIn || user?.role !== "client") {
-    return null
-  }
-
-  const getStatusBadge = (status: string) => {
-    switch (status.toLowerCase()) {
-      case "paid": return "bg-chart-3/20 text-chart-3";
-      case "pending": return "bg-primary/20 text-primary";
-      case "overdue": return "bg-destructive/20 text-destructive";
-      default: return "bg-muted text-muted-foreground";
-    }
-  }
-
-  if (loading) {
-    return (
-      <div className="flex h-screen bg-background items-center justify-center">
-        <p className="text-foreground">Loading invoices...</p>
-      </div>
-    )
-  }
-
-  if (error) {
-    return (
-      <div className="flex h-screen bg-background items-center justify-center">
-        <p className="text-destructive">{error}</p>
-      </div>
-    )
-  }
+  if (!isLoggedIn || user?.role !== "client") return null
 
   return (
-    <div className="flex h-screen bg-background">
-      <Sidebar currentPath={currentPath} />
-
-      <div className="flex-1 overflow-auto">
-        {/* Top Bar */}
-        <div className="bg-card border-b border-border sticky top-0 z-10">
-          <div className="px-8 py-4">
-            <h1 className="text-2xl font-bold text-foreground">Invoices</h1>
-            <p className="text-sm text-muted-foreground">Manage your project invoices</p>
-          </div>
-        </div>
-
-        {/* Main Content */}
-        <div className="p-8">
-          <div className="space-y-4">
-            {invoices.length === 0 ? (
-              <p className="text-muted-foreground">No invoices found.</p>
-            ) : (
-              invoices.map((invoice) => (
-                <Card key={invoice.id} className="bg-card border border-border">
-                  <CardContent className="pt-6">
-                    <div className="flex items-start justify-between">
-                      <div className="flex gap-4 flex-1">
-                        <div className="p-3 bg-primary/10 rounded-lg h-fit">
-                          <FileText className="text-primary" size={24} />
-                        </div>
-                        <div className="flex-1">
-                          <h3 className="font-bold text-foreground text-lg">{invoice.project || "N/A"}</h3>
-                          <p className="text-sm text-muted-foreground mt-1">Due: {invoice.date}</p>
-                          <p className="text-lg font-bold text-foreground mt-2">
-                            ${invoice.amount.toLocaleString()}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="text-right">
-                        <span
-                          className={`px-3 py-1 rounded-full text-xs font-medium block mb-3 ${getStatusBadge(
-                            invoice.status
-                          )}`}
-                        >
-                          {invoice.status.charAt(0).toUpperCase() + invoice.status.slice(1)}
-                        </span>
-                        {invoice.status.toLowerCase() === 'pending' && (
-                            <Button 
-                                size="sm" 
-                                className="bg-chart-3 hover:bg-chart-3/90"
-                                onClick={() => handleMarkPaid(invoice.id)}
-                            >
-                                <CheckCircle size={16} className="mr-1" /> Mark Paid
-                            </Button>
-                        )}
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))
+    <div className="min-h-full">
+      <PageHeader title="Invoices" subtitle="What you owe and what you've paid" />
+      <div className="space-y-6 p-4 md:p-8">
+        {error ? (
+          <p className="text-sm text-bad">{error}</p>
+        ) : !invoices ? (
+          <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
+            <Loader2 size={16} className="animate-spin" aria-hidden /> Loading invoices…
+          </p>
+        ) : (
+          <>
+            {overdue.length > 0 && (
+              <div className="flex gap-3 rounded-lg border border-bad/30 bg-bad-soft p-4 text-sm text-bad" role="alert">
+                <AlertTriangle size={18} className="mt-0.5 shrink-0" aria-hidden />
+                <p>
+                  {overdue.length === 1
+                    ? `Invoice #${overdue[0].id} is ${daysLate(overdue[0])} days late.`
+                    : `${overdue.length} invoices are late.`}{" "}
+                  Work on a project can pause while a payment is overdue.
+                </p>
+              </div>
             )}
-          </div>
-
-          <Link href="/dashboard/client">
-            <Button variant="outline" className="mt-8 bg-secondary border-border">
-              ← Back
-            </Button>
-          </Link>
-        </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Stat
+                label="You owe"
+                value={money(owed)}
+                hint={open.length ? `${open.length} unpaid invoice${open.length === 1 ? "" : "s"}` : "You're all paid up"}
+                tone={overdue.length ? "bad" : undefined}
+              />
+              <Stat
+                label="Paid so far"
+                value={money(invoices.filter((i) => i.status === "paid").reduce((s, i) => s + Number(i.amount), 0))}
+                hint={`${invoices.filter((i) => i.status === "paid").length} invoices`}
+              />
+            </div>
+            <InvoiceList
+              invoices={invoices}
+              payLabel="Pay now"
+              onPay={pay}
+              empty="You don't have any invoices yet. One is sent when a project is signed off."
+            />
+          </>
+        )}
       </div>
     </div>
   )

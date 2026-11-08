@@ -1,52 +1,52 @@
-import { executeQuery } from "@/lib/oracle";
-import { NextRequest, NextResponse } from "next/server";
-import * as oracledb from 'oracledb';
-import { UserRole } from "@/lib/auth-context";
+import { executeQuery } from "@/lib/oracle"
+import { checkPassword } from "@/lib/password"
+import { createSessionToken, SESSION_COOKIE, sessionCookieOptions, type SessionRole } from "@/lib/session"
+import { NextRequest, NextResponse } from "next/server"
+import oracledb from "oracledb"
 
 export async function POST(req: NextRequest) {
   try {
-    const { email, password } = await req.json();
-    console.log("Login attempt for:", { email });
-
+    const { email, password } = await req.json()
     if (!email || !password) {
-      return NextResponse.json({ error: "Email and password are required" }, { status: 400 });
+      return NextResponse.json({ error: "Enter your email and password." }, { status: 400 })
     }
-
-    const bindVars = {
-      p_email: email,
-      p_password: password,
-      p_user_id: { dir: oracledb.BIND_OUT, type: oracledb.NUMBER },
-      p_role: { dir: oracledb.BIND_OUT, type: oracledb.STRING },
-      p_name: { dir: oracledb.BIND_OUT, type: oracledb.STRING },
-      p_is_valid: { dir: oracledb.BIND_OUT, type: oracledb.NUMBER },
-    };
 
     const result = await executeQuery<{
-      p_user_id: number;
-      p_role: string;
-      p_name: string;
-      p_is_valid: number;
-    }>(`BEGIN verify_user(:p_email, :p_password, :p_user_id, :p_role, :p_name, :p_is_valid); END;`, bindVars);
+      p_user_id: number
+      p_role: string
+      p_name: string
+      p_password_hash: string
+      p_company: string
+      p_found: number
+    }>(
+      `BEGIN get_user_login(:p_email, :p_user_id, :p_role, :p_name, :p_password_hash, :p_company, :p_found); END;`,
+      {
+        p_email: email,
+        p_user_id: { dir: oracledb.BIND_OUT, type: oracledb.NUMBER },
+        p_role: { dir: oracledb.BIND_OUT, type: oracledb.STRING, maxSize: 20 },
+        p_name: { dir: oracledb.BIND_OUT, type: oracledb.STRING, maxSize: 255 },
+        p_password_hash: { dir: oracledb.BIND_OUT, type: oracledb.STRING, maxSize: 255 },
+        p_company: { dir: oracledb.BIND_OUT, type: oracledb.STRING, maxSize: 255 },
+        p_found: { dir: oracledb.BIND_OUT, type: oracledb.NUMBER },
+      },
+    )
 
-    const { p_user_id, p_role, p_name, p_is_valid } = result; // outBinds are directly returned from executeQuery
-
-    if (p_is_valid === 1) {
-      const user = {
-        id: p_user_id.toString(),
-        email: email,
-        name: p_name,
-        role: p_role as UserRole,
-        company: p_role === "client" ? "Acme Corp" : "TechHouse", // Placeholder for company
-        avatar: `https://api.dicebear.com/7.x/initials/svg?seed=${p_name || email}`,
-      };
-      console.log("Login successful, returning user:", user);
-      return NextResponse.json(user);
-    } else {
-      console.log("Login failed: Invalid credentials or user not found.");
-      return NextResponse.json({ error: "Invalid credentials" }, { status: 401 });
+    if (!result || result.p_found !== 1 || !(await checkPassword(password, result.p_password_hash))) {
+      return NextResponse.json({ error: "That email and password don't match an active account." }, { status: 401 })
     }
+
+    const user = {
+      id: String(result.p_user_id),
+      email: String(email).trim().toLowerCase(),
+      name: result.p_name,
+      role: result.p_role as SessionRole,
+      company: result.p_company,
+    }
+    const res = NextResponse.json(user)
+    res.cookies.set(SESSION_COOKIE, await createSessionToken(user), sessionCookieOptions())
+    return res
   } catch (error) {
-    console.error("Error during login:", error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    console.error("Error during login:", error)
+    return NextResponse.json({ error: "Couldn't reach the database. Try again in a moment." }, { status: 500 })
   }
 }

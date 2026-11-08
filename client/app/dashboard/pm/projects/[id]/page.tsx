@@ -1,8 +1,8 @@
 "use client"
 
+import { StatusBadge } from "@/components/status-badge"
 import { useAuth } from "@/lib/auth-context"
 import { useRouter } from "next/navigation"
-import { Sidebar } from "@/components/layout/sidebar"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { useState, useEffect } from "react"
@@ -12,6 +12,9 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Plus } from "lucide-react"
 import Link from "next/link"
+import { ProjectLifecycle } from "@/components/project-lifecycle"
+import { notify } from "@/lib/notify"
+import { confirmAction } from "@/components/confirm-dialog"
 
 interface ProjectDetails {
   id: string;
@@ -54,6 +57,7 @@ export default function PMProjectDetailsPage({ params }: { params: Promise<{ id:
   const [projectDetails, setProjectDetails] = useState<ProjectDetails | null>(null)
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>([])
   const [milestones, setMilestones] = useState<Milestone[]>([])
+  const [progressKey, setProgressKey] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -142,7 +146,7 @@ export default function PMProjectDetailsPage({ params }: { params: Promise<{ id:
       })
 
       if (res.ok) {
-        alert("Developer assigned successfully.")
+        notify("Developer assigned successfully.")
         setShowAssignDeveloperDialog(false)
         setSelectedDeveloper("")
         // Refresh team members
@@ -152,17 +156,17 @@ export default function PMProjectDetailsPage({ params }: { params: Promise<{ id:
           setTeamMembers(teamData)
         }
       } else {
-        alert("Failed to assign developer.")
+        notify("Failed to assign developer.")
       }
     } catch (err) {
       console.error("Error assigning developer:", err)
-      alert("Error assigning developer.")
+      notify("Error assigning developer.")
     }
   }
 
   const handleAddMilestone = async () => {
     if (!newMilestoneTitle || !newMilestoneDueDate || !projectId) {
-        alert("Please fill in all required fields.");
+        notify("Please fill in all required fields.");
         return;
     }
 
@@ -192,16 +196,16 @@ export default function PMProjectDetailsPage({ params }: { params: Promise<{ id:
                 setMilestones(milestonesData);
             }
         } else {
-            alert("Failed to create milestone.");
+            notify("Failed to create milestone.");
         }
     } catch (err) {
         console.error("Error creating milestone:", err);
-        alert("Error creating milestone.");
+        notify("Error creating milestone.");
     }
   }
 
   const handleCompleteProject = async () => {
-    if (!confirm("Are you sure you want to complete this project? This will generate an invoice for the client.")) return;
+    if (!await confirmAction("Are you sure you want to complete this project? This will generate an invoice for the client.")) return;
 
     try {
         const res = await fetch(`/api/projects/${projectId}/complete`, {
@@ -209,14 +213,15 @@ export default function PMProjectDetailsPage({ params }: { params: Promise<{ id:
         });
 
         if (res.ok) {
-            alert("Project completed successfully!");
+            notify("Project completed successfully!");
             fetchProjectData(projectId); // Refresh to show updated status
+            setProgressKey((k) => k + 1)
         } else {
-            alert("Failed to complete project.");
+            notify("Failed to complete project.");
         }
     } catch (err) {
         console.error("Error completing project:", err);
-        alert("Error completing project.");
+        notify("Error completing project.");
     }
   }
 
@@ -224,42 +229,11 @@ export default function PMProjectDetailsPage({ params }: { params: Promise<{ id:
     return null
   }
 
-  const getProjectStatusBadge = (status: string) => {
-    switch (status?.toLowerCase()) {
-      case "active":
-      case "in progress":
-        return "bg-primary/20 text-primary";
-      case "completed":
-        return "bg-chart-3/20 text-chart-3";
-      case "approved":
-        return "bg-chart-3/20 text-chart-3";
-      case "submitted":
-        return "bg-accent/20 text-accent";
-      case "draft":
-        return "bg-muted text-muted-foreground";
-      case "rejected":
-        return "bg-destructive/20 text-destructive";
-      default:
-        return "bg-muted text-muted-foreground";
-    }
-  };
 
-  const getMilestoneStatusBadge = (status: string) => {
-    switch (status?.toLowerCase()) {
-      case "done":
-        return "bg-chart-3/20 text-chart-3";
-      case "in_progress":
-        return "bg-primary/20 text-primary";
-      case "todo":
-        return "bg-muted text-muted-foreground";
-      default:
-        return "bg-muted text-muted-foreground";
-    }
-  };
 
   if (loading) {
     return (
-      <div className="flex h-screen bg-background items-center justify-center">
+      <div className="flex min-h-[60vh] items-center justify-center">
         <p className="text-foreground">Loading project details...</p>
       </div>
     )
@@ -267,7 +241,7 @@ export default function PMProjectDetailsPage({ params }: { params: Promise<{ id:
 
   if (error || !projectDetails) {
     return (
-      <div className="flex h-screen bg-background items-center justify-center">
+      <div className="flex min-h-[60vh] items-center justify-center">
         <p className="text-destructive">{error || "Project not found"}</p>
       </div>
     )
@@ -276,13 +250,11 @@ export default function PMProjectDetailsPage({ params }: { params: Promise<{ id:
   const project = projectDetails;
 
   return (
-    <div className="flex h-screen bg-background">
-      <Sidebar currentPath={currentPath} />
-
-      <div className="flex-1 overflow-auto">
+    <div className="flex min-h-full">
+      <div className="flex-1 min-w-0">
         {/* Top Bar */}
         <div className="bg-card border-b border-border sticky top-0 z-10">
-          <div className="px-8 py-4 flex justify-between items-center">
+          <div className="px-4 md:px-8 py-3 md:py-4 flex justify-between items-center">
             <div>
               <h1 className="text-2xl font-bold text-foreground">{project.name}</h1>
               <p className="text-sm text-muted-foreground">{project.client}</p>
@@ -305,7 +277,12 @@ export default function PMProjectDetailsPage({ params }: { params: Promise<{ id:
         </div>
 
         {/* Main Content */}
-        <div className="p-8">
+        <div className="p-4 md:p-8">
+          {projectId && (
+            <div className="mb-8">
+              <ProjectLifecycle projectId={projectId} refreshKey={progressKey} />
+            </div>
+          )}
           {/* Project Overview */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-8">
             <div className="lg:col-span-2">
@@ -334,16 +311,14 @@ export default function PMProjectDetailsPage({ params }: { params: Promise<{ id:
                   </div>
 
                   {/* Meta */}
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
                       <p className="text-xs text-muted-foreground mb-1">Deadline</p>
                       <p className="font-medium text-foreground">{project.deadline}</p>
                     </div>
                     <div>
                       <p className="text-xs text-muted-foreground mb-1">Status</p>
-                      <span className={`px-3 py-1 rounded-full text-xs font-medium ${getProjectStatusBadge(project.status)}`}>
-                        {project.status === "in_progress" ? "In Progress" : project.status}
-                      </span>
+                      <StatusBadge status={project.status} />
                     </div>
                   </div>
                 </CardContent>
@@ -439,11 +414,7 @@ export default function PMProjectDetailsPage({ params }: { params: Promise<{ id:
                       <div key={milestone.id} className="p-3 bg-secondary rounded-lg border border-border">
                         <div className="flex justify-between items-start mb-2">
                           <p className="font-medium text-foreground">{milestone.name}</p>
-                          <span
-                            className={`px-2 py-1 rounded text-xs font-medium ${getMilestoneStatusBadge(milestone.status)}`}
-                          >
-                            {milestone.status === "in_progress" ? "In Progress" : milestone.status}
-                          </span>
+                          <StatusBadge status={milestone.status} />
                         </div>
                         <p className="text-xs text-muted-foreground">Due: {milestone.dueDate}</p>
                       </div>

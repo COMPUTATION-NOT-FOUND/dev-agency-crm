@@ -1,4 +1,5 @@
 import { executeQuery } from "@/lib/oracle";
+import { hashPassword } from "@/lib/password";
 import { NextRequest, NextResponse } from "next/server";
 import * as oracledb from 'oracledb';
 
@@ -18,7 +19,7 @@ export async function POST(req: NextRequest) {
     const bindVars = {
       p_email: email,
       p_name: name,
-      p_password: password,
+      p_password: await hashPassword(password),
       p_role: role,
       p_success: { dir: oracledb.BIND_OUT, type: oracledb.NUMBER },
       p_message: { dir: oracledb.BIND_OUT, type: oracledb.STRING, maxSize: 200 },

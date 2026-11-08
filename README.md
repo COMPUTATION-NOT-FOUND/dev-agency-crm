@@ -1,6 +1,6 @@
 # B2B CRM for Software Houses
 
-An Online Transaction Processing (OLTP) application designed to manage clients, projects, proposals, teams, and meetings for software development companies. The system demonstrates an end-to-end relational database design with role-based access, CRUD functionality, and automated business workflows using triggers and stored procedures. Built using **Node.js**, **React.js**, and **Oracle RDBMS**.
+An Online Transaction Processing (OLTP) application designed to manage clients, projects, proposals, teams, and meetings for software development companies. The system demonstrates an end-to-end relational database design with role-based access, CRUD functionality, and automated business workflows using triggers and stored procedures. Built with **Next.js** (React), **Node.js** and **Oracle Database**.
 
 ---
 
@@ -59,56 +59,64 @@ This repository contains:
 
 ### Prerequisites
 
-- Node.js (v18 or higher recommended)
-- Oracle Database (Locally installed or accessible)
-- SQL Developer (Optional, for database management)
+- Node.js 20 or newer
+- Docker (runs Oracle Database Free), or any Oracle 19c+ database you can reach
 
-### Database Setup
+### 1. Start Oracle
 
-1.  Open your terminal or command prompt.
-2.  Connect to SQLPlus as SYSDBA:
-    ```bash
-    sqlplus / as sysdba
-    ```
-3.  Execute the following commands to create the user and grant permissions:
-    ```sql
-    ALTER SESSION SET CONTAINER = ORCLPDB;
-    SHOW CON_NAME;
-    CREATE USER project IDENTIFIED BY dbo;
-    GRANT UNLIMITED TABLESPACE TO project;
-    GRANT CONNECT, RESOURCE, DBA TO project;
-    ```
+```bash
+docker compose up -d          # Oracle Database Free, user crm/crm on FREEPDB1
+```
 
-### SQL Developer Connection
+The first start takes a few minutes while Oracle initialises.
 
-When setting up a connection in Oracle SQL Developer, use the following details:
+### 2. Configure and load the database
 
-- **Username:** project
-- **Password:** dbo
-- **Hostname:** localhost (or your server IP)
-- **Port:** 1521
-- **Service Name:** ORCLPDB
+```bash
+cd client
+npm install
+cp .env.example .env.local    # already points at the Docker database
+npm run db:setup              # tables, procedures, triggers and demo data
+```
 
-### Application Setup
+`npm run db:setup -- --no-seed` creates an empty schema instead.
 
-1.  Navigate to the `client` directory:
-    ```bash
-    cd client
-    ```
-2.  Install dependencies:
-    ```bash
-    npm install
-    ```
-3.  Set up environment variables:
-    - Create a `.env.local` file in the `client` directory (if it doesn't exist).
-    - Ensure it contains the following credentials:
-      ```env
-      ORACLE_USER=project
-      ORACLE_PASSWORD=dbo
-      ORACLE_CONNECTION_STRING=localhost:1521/ORCLPDB
-      ```
-4.  Run the development server:
-    ```bash
-    npm run dev
-    ```
-5.  Open [http://localhost:3000](http://localhost:3000) with your browser to see the application.
+### 3. Run the app
+
+```bash
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000). Every demo account uses the password `demo1234`.
+
+| Role | Sign in as | Lands on |
+|---|---|---|
+| Admin | ayesha@lumenlabs.test | Proposals to review, late invoices, revenue |
+| Project manager | omar@lumenlabs.test | Late milestones, projects, who has room |
+| Developer | bilal@lumenlabs.test | Today's tasks, overdue first |
+| Client | leila@saffronbistro.test | What they owe, project progress |
+
+The demo data is a small software house, Lumen Labs: 1 admin, 4 project managers, 15 developers and 12 client companies, with 22 proposals at every stage. Dates are relative to the day you run `db:setup`, so there is always something late, due this week and recently finished.
+
+### SQL Developer connection
+
+Username `crm`, password `crm`, host `localhost`, port `1521`, service name `FREEPDB1`.
+
+---
+
+## Walkthrough: one project from request to payment
+
+Every step below calls a stored procedure, and the triggers write an audit row to `project_events` for each one. That table drives the activity feeds and each project's timeline.
+
+1. **The client asks for work.** Sign in as Leila, click **Request a project** and send a proposal. `create_client_proposal` saves it, and `trg_proposal_events` logs "submitted".
+2. **The admin decides.** Sign in as Ayesha. The new proposal is at the top of **Needs you**. Approving it runs `approve_proposal` and assigning a manager runs `assign_pm_to_proposal`. Rejecting it with a reason (`reject_proposal`) shows the reason to the client, who can rework and resend it (`rework_proposal`).
+3. **The PM plans it.** Sign in as Omar. Add milestones and tasks (`create_task`, `create_subtask`) and put developers on the project (`assign_dev_to_proj_tasks`). **Who has room** shows each developer's load out of a 3-project limit.
+4. **Developers do the work.** Sign in as Bilal. **Your work today** lists overdue, in-progress and due-this-week tasks. Claiming a task runs `lock_task`, which refuses a fourth active project. Moving it along runs `review_task`, and `trg_task_events` logs each start and finish.
+5. **The PM closes it.** When every milestone is done, the PM dashboard shows **ready to sign off**. `complete_project` marks the project completed and raises the client's invoice.
+6. **The client pays.** Leila sees **Pay $X** in Needs you. Paying runs `mark_invoice_paid`. `mark_overdue_invoices` flags anything past due each time invoices are loaded, so the admin sees who to chase.
+
+Open any project and the **Lifecycle** panel (`get_project_lifecycle`) shows where it is in this flow, and the timeline (`get_project_events`) shows who did what and when.
+
+### Access rules
+
+Each API route checks the signed-in user's role and ownership (`client/lib/access.ts`). A client only sees their own proposals, projects and invoices, and a developer only sees the projects they are on.

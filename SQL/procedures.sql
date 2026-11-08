@@ -1,23 +1,25 @@
-CREATE OR REPLACE PROCEDURE verify_user (
+-- Looks up an account for login. The password check (bcrypt) happens in the app,
+-- so this only returns the stored hash; p_found = 0 means no active account.
+CREATE OR REPLACE PROCEDURE get_user_login (
     p_email IN VARCHAR2,
-    p_password IN VARCHAR2,
     p_user_id OUT NUMBER,
     p_role OUT VARCHAR2,
     p_name OUT VARCHAR2,
-    p_is_valid OUT NUMBER
+    p_password_hash OUT VARCHAR2,
+    p_company OUT VARCHAR2,
+    p_found OUT NUMBER
 )
 AS
 BEGIN
-    SELECT user_id, role, name INTO p_user_id, p_role, p_name
-    FROM users
-    WHERE email = p_email AND password = p_password AND is_active = 1;
-
-    p_is_valid := 1;
+    SELECT u.user_id, u.role, u.name, u.password,
+           NVL((SELECT c.company_name FROM clients c WHERE c.user_id = u.user_id), 'Lumen Labs')
+      INTO p_user_id, p_role, p_name, p_password_hash, p_company
+      FROM users u
+     WHERE LOWER(u.email) = LOWER(TRIM(p_email)) AND u.is_active = 1;
+    p_found := 1;
 EXCEPTION
     WHEN NO_DATA_FOUND THEN
-        p_is_valid := 0;
-    WHEN OTHERS THEN
-        p_is_valid := 0;
+        p_found := 0;
 END;
 /
 
@@ -348,13 +350,30 @@ BEGIN
 END;
 /
 
+-- Any pending invoice past its due date becomes overdue. Called before invoice
+-- lists are read, the same way get_all_meetings refreshes meeting statuses.
+CREATE OR REPLACE PROCEDURE mark_overdue_invoices (
+    p_count OUT NUMBER
+)
+AS
+BEGIN
+    UPDATE invoices
+    SET status = 'overdue'
+    WHERE status = 'pending' AND due_date < TRUNC(SYSDATE);
+    p_count := SQL%ROWCOUNT;
+    COMMIT;
+END;
+/
+
 CREATE OR REPLACE PROCEDURE get_client_invoices (
     p_user_id IN NUMBER,
     p_invoices_cursor OUT SYS_REFCURSOR
 )
 AS
     v_client_id NUMBER;
+    v_overdue NUMBER;
 BEGIN
+    mark_overdue_invoices(v_overdue);
     BEGIN
         SELECT client_id INTO v_client_id FROM clients WHERE user_id = p_user_id;
     EXCEPTION
@@ -369,13 +388,17 @@ BEGIN
                 NVL(p.title, 'N/A') AS "project",
                 i.amount AS "amount",
                 TO_CHAR(i.issue_date, 'YYYY-MM-DD') AS "date",
+                TO_CHAR(i.due_date, 'YYYY-MM-DD') AS "due",
+                TO_CHAR(i.paid_date, 'YYYY-MM-DD') AS "paid",
                 i.status AS "status"
             FROM
                 invoices i
             LEFT JOIN
                 proposals p ON i.proposal_id = p.proposal_id
             WHERE
-                i.client_id = v_client_id;
+                i.client_id = v_client_id
+            ORDER BY
+                CASE i.status WHEN 'overdue' THEN 0 WHEN 'pending' THEN 1 ELSE 2 END, i.due_date;
     ELSE
         OPEN p_invoices_cursor FOR
             SELECT NULL AS "id", NULL AS "project", NULL AS "amount", NULL AS "status", NULL AS "date"
@@ -1652,10 +1675,13 @@ CREATE OR REPLACE PROCEDURE mark_invoice_paid (
 AS
 BEGIN
     UPDATE invoices
-    SET status = 'paid'
-    WHERE invoice_id = p_invoice_id;
+    SET status = 'paid',
+        paid_date = SYSDATE
+    WHERE invoice_id = p_invoice_id
+      AND status IN ('pending', 'overdue');
 
-    p_success := 1;
+    -- 0 when the invoice does not exist or was already paid or cancelled.
+    p_success := CASE WHEN SQL%ROWCOUNT = 1 THEN 1 ELSE 0 END;
     COMMIT;
 EXCEPTION
     WHEN OTHERS THEN
@@ -1711,5 +1737,287 @@ EXCEPTION
     WHEN OTHERS THEN
         p_success := 0;
         ROLLBACK;
+END;
+/
+
+-- ===========================================================================
+-- Project lifecycle workflow
+--   submitted -> approved (PM assigned) -> planned -> built -> completed
+--   -> invoiced -> paid
+-- get_project_lifecycle works out where a project is from the live tables.
+-- project_events (filled by triggers) is the dated history behind it.
+-- ===========================================================================
+
+-- Every invoice, for the admin's billing page. Overdue first, then by due date.
+CREATE OR REPLACE PROCEDURE get_all_invoices (
+    p_invoices_cursor OUT SYS_REFCURSOR
+)
+AS
+    v_overdue NUMBER;
+BEGIN
+    mark_overdue_invoices(v_overdue);
+    OPEN p_invoices_cursor FOR
+        SELECT
+            i.invoice_id AS "id",
+            i.proposal_id AS "projectId",
+            NVL(p.title, 'No project') AS "project",
+            c.company_name AS "client",
+            i.amount AS "amount",
+            TO_CHAR(i.issue_date, 'YYYY-MM-DD') AS "issued",
+            TO_CHAR(i.due_date, 'YYYY-MM-DD') AS "due",
+            TO_CHAR(i.paid_date, 'YYYY-MM-DD') AS "paid",
+            i.status AS "status",
+            CASE WHEN i.status = 'overdue' THEN TRUNC(SYSDATE) - TRUNC(i.due_date) ELSE 0 END AS "daysOverdue"
+        FROM invoices i
+        JOIN clients c ON c.client_id = i.client_id
+        LEFT JOIN proposals p ON p.proposal_id = i.proposal_id
+        ORDER BY
+            CASE i.status WHEN 'overdue' THEN 0 WHEN 'pending' THEN 1 WHEN 'paid' THEN 2 ELSE 3 END,
+            i.due_date;
+END;
+/
+
+-- The seven steps of one project, each with a state:
+--   done | current | upcoming | skipped | failed
+CREATE OR REPLACE PROCEDURE get_project_lifecycle (
+    p_proposal_id IN NUMBER,
+    p_steps_cursor OUT SYS_REFCURSOR
+)
+AS
+    v_status      proposals.status%TYPE;
+    v_created     DATE;
+    v_close       DATE;
+    v_pm_name     users.name%TYPE;
+    v_approved_at DATE;
+    v_milestones  NUMBER;
+    v_tasks       NUMBER;
+    v_tasks_done  NUMBER;
+    v_planned_at  DATE;
+    v_last_done   DATE;
+    v_inv_id      NUMBER;
+    v_inv_status  invoices.status%TYPE;
+    v_inv_amount  NUMBER;
+    v_inv_issue   DATE;
+    v_inv_due     DATE;
+    v_inv_paid    DATE;
+BEGIN
+    SELECT p.status, CAST(p.created_at AS DATE), p.actual_close, u.name
+    INTO v_status, v_created, v_close, v_pm_name
+    FROM proposals p
+    LEFT JOIN users u ON u.user_id = p.pm_user_id
+    WHERE p.proposal_id = p_proposal_id;
+
+    SELECT MIN(CAST(created_at AS DATE)) INTO v_approved_at
+    FROM project_events
+    WHERE proposal_id = p_proposal_id AND event_type IN ('approved', 'rejected');
+
+    -- Milestones are top-level tasks; the work is their subtasks (or the
+    -- milestones themselves when a project has no subtasks).
+    SELECT COUNT(CASE WHEN parent_task_id IS NULL THEN 1 END),
+           COUNT(CASE WHEN parent_task_id IS NOT NULL THEN 1 END),
+           COUNT(CASE WHEN parent_task_id IS NOT NULL AND status = 'done' THEN 1 END),
+           MAX(completed_date)
+    INTO v_milestones, v_tasks, v_tasks_done, v_last_done
+    FROM tasks WHERE proposal_id = p_proposal_id;
+
+    IF v_tasks = 0 THEN
+        SELECT COUNT(*), COUNT(CASE WHEN status = 'done' THEN 1 END)
+        INTO v_tasks, v_tasks_done
+        FROM tasks WHERE proposal_id = p_proposal_id;
+    END IF;
+
+    SELECT MIN(CAST(created_at AS DATE)) INTO v_planned_at
+    FROM project_events
+    WHERE proposal_id = p_proposal_id AND event_type IN ('task_started', 'task_done');
+
+    BEGIN
+        SELECT invoice_id, status, amount, issue_date, due_date, paid_date
+        INTO v_inv_id, v_inv_status, v_inv_amount, v_inv_issue, v_inv_due, v_inv_paid
+        FROM (SELECT * FROM invoices WHERE proposal_id = p_proposal_id AND status <> 'cancelled'
+              ORDER BY issue_date DESC)
+        WHERE ROWNUM = 1;
+    EXCEPTION
+        WHEN NO_DATA_FOUND THEN v_inv_id := NULL;
+    END;
+
+    OPEN p_steps_cursor FOR
+        SELECT 1 AS "step", 'submitted' AS "key", 'Proposal sent' AS "label",
+               CASE WHEN v_status = 'draft' THEN 'current' ELSE 'done' END AS "state",
+               CASE WHEN v_status <> 'draft' THEN TO_CHAR(v_created, 'YYYY-MM-DD') END AS "at",
+               CASE WHEN v_status = 'draft' THEN 'Still a draft. The client has not sent it.' END AS "detail"
+        FROM dual
+        UNION ALL
+        SELECT 2, 'approved', 'Approved and staffed',
+               CASE WHEN v_status = 'rejected' THEN 'failed'
+                    WHEN v_status IN ('in_progress', 'completed') THEN 'done'
+                    WHEN v_status = 'submitted' THEN 'current'
+                    ELSE 'upcoming' END,
+               TO_CHAR(v_approved_at, 'YYYY-MM-DD'),
+               CASE WHEN v_status = 'rejected' THEN 'Rejected by an admin'
+                    WHEN v_status = 'submitted' THEN 'Waiting for an admin to review'
+                    WHEN v_pm_name IS NOT NULL AND v_status IN ('in_progress', 'completed') THEN 'Project manager: ' || v_pm_name END
+        FROM dual
+        UNION ALL
+        SELECT 3, 'planned', 'Milestones planned',
+               CASE WHEN v_status = 'rejected' THEN 'skipped'
+                    WHEN v_status IN ('draft', 'submitted') THEN 'upcoming'
+                    WHEN v_milestones > 0 THEN 'done'
+                    ELSE 'current' END,
+               TO_CHAR(v_planned_at, 'YYYY-MM-DD'),
+               CASE WHEN v_milestones > 0 THEN v_milestones || ' milestones, ' || v_tasks || ' tasks'
+                    WHEN v_status = 'in_progress' THEN 'The PM has not added milestones yet' END
+        FROM dual
+        UNION ALL
+        SELECT 4, 'built', 'Work done',
+               CASE WHEN v_status = 'completed' THEN 'done'
+                    WHEN v_status = 'rejected' THEN 'skipped'
+                    WHEN v_status = 'in_progress' AND v_tasks > 0 AND v_tasks_done = v_tasks THEN 'done'
+                    WHEN v_status = 'in_progress' AND v_milestones > 0 THEN 'current'
+                    ELSE 'upcoming' END,
+               CASE WHEN v_tasks > 0 AND v_tasks_done = v_tasks THEN TO_CHAR(v_last_done, 'YYYY-MM-DD') END,
+               CASE WHEN v_tasks > 0 THEN v_tasks_done || ' of ' || v_tasks || ' tasks done' END
+        FROM dual
+        UNION ALL
+        SELECT 5, 'completed', 'Signed off',
+               CASE WHEN v_status = 'completed' THEN 'done'
+                    WHEN v_status = 'rejected' THEN 'skipped'
+                    WHEN v_status = 'in_progress' AND v_tasks > 0 AND v_tasks_done = v_tasks THEN 'current'
+                    ELSE 'upcoming' END,
+               TO_CHAR(v_close, 'YYYY-MM-DD'),
+               CASE WHEN v_status = 'in_progress' AND v_tasks > 0 AND v_tasks_done = v_tasks
+                    THEN 'All tasks are done. The PM can close the project.' END
+        FROM dual
+        UNION ALL
+        SELECT 6, 'invoiced', 'Invoice sent',
+               CASE WHEN v_inv_id IS NOT NULL THEN 'done'
+                    WHEN v_status = 'rejected' THEN 'skipped'
+                    WHEN v_status = 'completed' THEN 'current'
+                    ELSE 'upcoming' END,
+               TO_CHAR(v_inv_issue, 'YYYY-MM-DD'),
+               CASE WHEN v_inv_id IS NOT NULL
+                    THEN 'Invoice #' || v_inv_id || ' for $' || TO_CHAR(v_inv_amount, 'FM999,999,990') END
+        FROM dual
+        UNION ALL
+        SELECT 7, 'paid', 'Paid',
+               CASE WHEN v_inv_status = 'paid' THEN 'done'
+                    WHEN v_status = 'rejected' THEN 'skipped'
+                    WHEN v_inv_status = 'overdue' THEN 'failed'
+                    WHEN v_inv_status = 'pending' THEN 'current'
+                    ELSE 'upcoming' END,
+               TO_CHAR(v_inv_paid, 'YYYY-MM-DD'),
+               CASE WHEN v_inv_status = 'overdue'
+                    THEN 'Overdue by ' || (TRUNC(SYSDATE) - TRUNC(v_inv_due)) || ' days (was due ' || TO_CHAR(v_inv_due, 'DD Mon') || ')'
+                    WHEN v_inv_status = 'pending' THEN 'Due ' || TO_CHAR(v_inv_due, 'DD Mon YYYY') END
+        FROM dual
+        ORDER BY 1;
+END;
+/
+
+-- Dated history of one project, newest first.
+CREATE OR REPLACE PROCEDURE get_project_events (
+    p_proposal_id IN NUMBER,
+    p_events_cursor OUT SYS_REFCURSOR
+)
+AS
+BEGIN
+    OPEN p_events_cursor FOR
+        SELECT event_id AS "id",
+               event_type AS "type",
+               detail AS "detail",
+               TO_CHAR(created_at, 'YYYY-MM-DD"T"HH24:MI:SS') AS "at"
+        FROM project_events
+        WHERE proposal_id = p_proposal_id
+        ORDER BY created_at DESC, event_id DESC;
+END;
+/
+
+-- Latest events across projects, for activity feeds.
+-- p_user_id limits it to one person's projects (PM, developer or client);
+-- NULL shows everything (admin).
+CREATE OR REPLACE PROCEDURE get_recent_events (
+    p_user_id IN NUMBER,
+    p_limit IN NUMBER,
+    p_events_cursor OUT SYS_REFCURSOR
+)
+AS
+BEGIN
+    OPEN p_events_cursor FOR
+        SELECT * FROM (
+            SELECT e.event_id AS "id",
+                   e.proposal_id AS "projectId",
+                   p.title AS "project",
+                   c.company_name AS "client",
+                   e.event_type AS "type",
+                   e.detail AS "detail",
+                   TO_CHAR(e.created_at, 'YYYY-MM-DD"T"HH24:MI:SS') AS "at"
+            FROM project_events e
+            JOIN proposals p ON p.proposal_id = e.proposal_id
+            JOIN clients c ON c.client_id = p.client_id
+            WHERE p_user_id IS NULL
+               OR p.pm_user_id = p_user_id
+               OR c.user_id = p_user_id
+               OR EXISTS (SELECT 1 FROM tasks t WHERE t.proposal_id = p.proposal_id AND t.locked_by = p_user_id)
+            ORDER BY e.created_at DESC, e.event_id DESC
+        )
+        WHERE ROWNUM <= NVL(p_limit, 20);
+END;
+/
+
+-- Rebuilds project_events from the other tables with their real dates.
+-- The seed inserts history in bulk (so the triggers would stamp it all with
+-- today's date); db:setup calls this once afterwards.
+CREATE OR REPLACE PROCEDURE rebuild_project_events
+AS
+BEGIN
+    DELETE FROM project_events;
+
+    -- Seeded paid invoices have no payment date; assume ten days after issue.
+    UPDATE invoices
+    SET paid_date = LEAST(issue_date + 10, due_date, TRUNC(SYSDATE))
+    WHERE status = 'paid' AND paid_date IS NULL;
+
+    INSERT INTO project_events (proposal_id, event_type, detail, created_at)
+    SELECT proposal_id, 'submitted', 'Proposal sent: ' || title, created_at
+    FROM proposals WHERE status <> 'draft';
+
+    INSERT INTO project_events (proposal_id, event_type, detail, created_at)
+    SELECT proposal_id,
+           CASE WHEN status = 'rejected' THEN 'rejected' ELSE 'approved' END,
+           CASE WHEN status = 'rejected' THEN 'Rejected by an admin' ELSE 'Approved by an admin' END,
+           created_at + INTERVAL '2' DAY
+    FROM proposals WHERE status IN ('in_progress', 'completed', 'rejected');
+
+    INSERT INTO project_events (proposal_id, event_type, detail, created_at)
+    SELECT p.proposal_id, 'pm_assigned', u.name || ' is the project manager',
+           p.created_at + INTERVAL '2' DAY + INTERVAL '1' HOUR
+    FROM proposals p JOIN users u ON u.user_id = p.pm_user_id
+    WHERE p.status IN ('in_progress', 'completed');
+
+    INSERT INTO project_events (proposal_id, event_type, detail, created_at)
+    SELECT proposal_id,
+           'task_done',
+           CASE WHEN parent_task_id IS NULL THEN 'Milestone done: ' ELSE 'Task done: ' END || title,
+           CAST(completed_date AS TIMESTAMP) + INTERVAL '17' HOUR
+    FROM tasks WHERE status = 'done' AND completed_date IS NOT NULL;
+
+    INSERT INTO project_events (proposal_id, event_type, detail, created_at)
+    SELECT proposal_id, 'completed', 'Project marked complete', CAST(actual_close AS TIMESTAMP) + INTERVAL '16' HOUR
+    FROM proposals WHERE status = 'completed' AND actual_close IS NOT NULL;
+
+    INSERT INTO project_events (proposal_id, event_type, detail, created_at)
+    SELECT proposal_id, 'invoiced',
+           'Invoice #' || invoice_id || ' raised for $' || TO_CHAR(amount, 'FM999,999,990') || ', due ' || TO_CHAR(due_date, 'DD Mon YYYY'),
+           CAST(issue_date AS TIMESTAMP) + INTERVAL '17' HOUR
+    FROM invoices WHERE proposal_id IS NOT NULL;
+
+    INSERT INTO project_events (proposal_id, event_type, detail, created_at)
+    SELECT proposal_id, 'overdue', 'Invoice #' || invoice_id || ' is overdue', CAST(due_date + 1 AS TIMESTAMP) + INTERVAL '9' HOUR
+    FROM invoices WHERE proposal_id IS NOT NULL AND status = 'overdue';
+
+    INSERT INTO project_events (proposal_id, event_type, detail, created_at)
+    SELECT proposal_id, 'paid', 'Invoice #' || invoice_id || ' paid', CAST(paid_date AS TIMESTAMP) + INTERVAL '11' HOUR
+    FROM invoices WHERE proposal_id IS NOT NULL AND status = 'paid';
+
+    COMMIT;
 END;
 /

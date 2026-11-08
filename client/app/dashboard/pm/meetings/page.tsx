@@ -2,7 +2,6 @@
 import { useState, useEffect } from "react"
 import { useAuth } from "@/lib/auth-context"
 import { useRouter } from "next/navigation"
-import { Sidebar } from "@/components/layout/sidebar"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Calendar, Clock, Users, Plus } from "lucide-react"
@@ -15,6 +14,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import jsPDF from "jspdf"
 import html2canvas from "html2canvas"
+import { notify } from "@/lib/notify"
 
 interface Meeting {
   id: number;
@@ -147,7 +147,7 @@ export default function PMMeetingsPage() {
 
   const handleScheduleMeeting = async () => {
     if (!selectedProjectId || !meetingSubject || !meetingDate || !meetingStartTime || !meetingEndTime) {
-        alert("Please fill in all required fields.")
+        notify("Please fill in all required fields.")
         return
     }
 
@@ -178,7 +178,7 @@ export default function PMMeetingsPage() {
             setIncludeClient(false)
             fetchMeetings()
         } else {
-            alert("Failed to schedule meeting.")
+            notify("Failed to schedule meeting.")
         }
     } catch (err) {
         console.error("Error scheduling meeting:", err)
@@ -203,17 +203,17 @@ export default function PMMeetingsPage() {
         setMomText("")
         fetchMeetings() // Refresh list
       } else {
-        alert("Failed to save MoM")
+        notify("Failed to save MoM")
       }
     } catch (err) {
       console.error(err)
-      alert("Error saving MoM")
+      notify("Error saving MoM")
     }
   }
 
   const handleDownloadMomPdf = async () => {
     if (!selectedMeeting || !selectedMeeting.mom) {
-      alert("No Minutes of Meeting to download.");
+      notify("No Minutes of Meeting to download.");
       return;
     }
 
@@ -243,7 +243,7 @@ export default function PMMeetingsPage() {
 
   if (loading) {
     return (
-      <div className="flex h-screen bg-background items-center justify-center">
+      <div className="flex min-h-[60vh] items-center justify-center">
         <p className="text-foreground">Loading meetings...</p>
       </div>
     )
@@ -251,19 +251,17 @@ export default function PMMeetingsPage() {
 
   if (error) {
     return (
-        <div className="flex h-screen bg-background items-center justify-center">
+        <div className="flex min-h-[60vh] items-center justify-center">
             <p className="text-destructive">{error}</p>
         </div>
     )
   }
 
   return (
-    <div className="flex h-screen bg-background">
-      <Sidebar currentPath={currentPath} />
-
-      <div className="flex-1 overflow-auto">
+    <div className="flex min-h-full">
+      <div className="flex-1 min-w-0">
         <div className="bg-card border-b border-border sticky top-0 z-10">
-          <div className="px-8 py-4 flex justify-between items-center">
+          <div className="px-4 md:px-8 py-3 md:py-4 flex justify-between items-center">
             <div>
               <h1 className="text-2xl font-bold text-foreground">Meetings & MoM</h1>
               <p className="text-sm text-muted-foreground">Schedule meetings and manage minutes of meeting</p>
@@ -274,7 +272,7 @@ export default function PMMeetingsPage() {
           </div>
         </div>
 
-        <div className="p-8">
+        <div className="p-4 md:p-8">
           <div className="space-y-4">
             {meetings.length === 0 ? (
               <p className="text-muted-foreground">No meetings found for this Project Manager.</p>
@@ -359,7 +357,7 @@ export default function PMMeetingsPage() {
                         />
                     </div>
 
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div className="space-y-2">
                             <Label>Date</Label>
                             <Input 
@@ -370,7 +368,7 @@ export default function PMMeetingsPage() {
                         </div>
                     </div>
                     
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div className="space-y-2">
                             <Label>Start Time</Label>
                             <Input 

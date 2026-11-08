@@ -2,12 +2,14 @@
 
 import { useAuth } from "@/lib/auth-context"
 import { useRouter } from "next/navigation"
-import { Sidebar } from "@/components/layout/sidebar"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { useState, useEffect } from "react"
 import Link from "next/link"
+import { ProjectLifecycle } from "@/components/project-lifecycle"
 import { Lock, Unlock, CheckCircle, Circle } from "lucide-react"
+import { notify } from "@/lib/notify"
+import { confirmAction } from "@/components/confirm-dialog"
 
 interface Task {
   id: number;
@@ -37,6 +39,7 @@ export default function DeveloperProjectDetailsPage({ params }: { params: Promis
 
   const [project, setProject] = useState<ProjectDetails | null>(null)
   const [tasks, setTasks] = useState<Task[]>([])
+  const [progressKey, setProgressKey] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -92,19 +95,20 @@ export default function DeveloperProjectDetailsPage({ params }: { params: Promis
         const data = await res.json()
 
         if (res.ok) {
-            alert(data.message)
+            notify(data.message)
             fetchData(projectId) // Refresh
+            setProgressKey((k) => k + 1)
         } else {
-            alert(data.error)
+            notify(data.error)
         }
     } catch (err) {
         console.error(err)
-        alert("Error locking task")
+        notify("Error locking task")
     }
   }
 
   const handleMarkTaskDone = async (taskId: number) => {
-    if (!confirm("Are you sure you want to mark this task as 'done'?")) return;
+    if (!await confirmAction("Are you sure you want to mark this task as 'done'?")) return;
     try {
         const res = await fetch(`/api/tasks/${taskId}/status`, {
             method: "PUT",
@@ -113,14 +117,15 @@ export default function DeveloperProjectDetailsPage({ params }: { params: Promis
         })
 
         if (res.ok) {
-            alert("Task marked as done successfully!");
+            notify("Task marked as done successfully!");
             fetchData(projectId); // Refresh
+            setProgressKey((k) => k + 1)
         } else {
-            alert("Failed to mark task as done.");
+            notify("Failed to mark task as done.");
         }
     } catch (err) {
         console.error(err)
-        alert("Error marking task as done.");
+        notify("Error marking task as done.");
     }
   }
 
@@ -129,11 +134,11 @@ export default function DeveloperProjectDetailsPage({ params }: { params: Promis
   }
 
   if (loading) {
-    return <div className="flex h-screen bg-background items-center justify-center"><p className="text-foreground">Loading...</p></div>
+    return <div className="flex min-h-[60vh] items-center justify-center"><p className="text-foreground">Loading...</p></div>
   }
 
   if (error || !project) {
-    return <div className="flex h-screen bg-background items-center justify-center"><p className="text-destructive">{error || "Project not found"}</p></div>
+    return <div className="flex min-h-[60vh] items-center justify-center"><p className="text-destructive">{error || "Project not found"}</p></div>
   }
 
   // Group tasks: Milestones (parentid null) -> Subtasks
@@ -141,12 +146,10 @@ export default function DeveloperProjectDetailsPage({ params }: { params: Promis
   const getSubtasks = (parentId: number) => tasks.filter(t => t.parentid === parentId)
 
   return (
-    <div className="flex h-screen bg-background">
-      <Sidebar currentPath={currentPath} />
-
-      <div className="flex-1 overflow-auto">
+    <div className="flex min-h-full">
+      <div className="flex-1 min-w-0">
         <div className="bg-card border-b border-border sticky top-0 z-10">
-          <div className="px-8 py-4 flex justify-between items-center">
+          <div className="px-4 md:px-8 py-3 md:py-4 flex justify-between items-center">
             <div>
               <h1 className="text-2xl font-bold text-foreground">{project.name}</h1>
               <p className="text-sm text-muted-foreground">{project.client}</p>
@@ -157,7 +160,8 @@ export default function DeveloperProjectDetailsPage({ params }: { params: Promis
           </div>
         </div>
 
-        <div className="p-8 space-y-6">
+        <div className="p-4 md:p-8 space-y-6">
+          {projectId && <ProjectLifecycle projectId={projectId} refreshKey={progressKey} />}
           <Card className="bg-card border border-border">
             <CardContent className="p-6">
                 <p className="text-muted-foreground">{project.description}</p>
@@ -199,7 +203,7 @@ export default function DeveloperProjectDetailsPage({ params }: { params: Promis
                                             <Button size="sm" onClick={() => handleLockTask(task.id)}>
                                                 Lock Task
                                             </Button>
-                                        ) : task.lockedby === user?.id ? (
+                                        ) : String(task.lockedby) === user?.id ? (
                                             task.status !== 'done' ? (
                                                 <Button size="sm" onClick={() => handleMarkTaskDone(task.id)}>
                                                     Mark Done

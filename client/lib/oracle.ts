@@ -32,17 +32,22 @@ export async function executeQuery<T = any>(query: string, params: oracledb.Bind
     // Execute the query
     const result = await connection.execute(query, params, { outFormat: oracledb.OUT_FORMAT_OBJECT, autoCommit: true });
     
-    // Log the raw result for debugging
-    console.log('Raw execute result:', result);
-
     // Return outBinds if they exist and are not empty, otherwise return rows
     if (result.outBinds && Object.keys(result.outBinds).length > 0) {
       const lowercasedOutBinds: Record<string, any> = {};
-      for (const key of Object.keys(result.outBinds)) {
-        const boundValue = result.outBinds[key];
+      const outBinds = result.outBinds as Record<string, any>;
+      for (const key of Object.keys(outBinds)) {
+        const boundValue = outBinds[key];
         if (boundValue && typeof boundValue.getRows === 'function' && typeof boundValue.close === 'function') {
           const resultSet = boundValue as oracledb.ResultSet<any>;
-          const rows = await resultSet.getRows();
+          // oracledb 6.10 thin: getRows() on a REF CURSOR returns only the first
+          // prefetched batch (2 rows), so read in batches until it is empty.
+          const rows: any[] = [];
+          for (;;) {
+            const batch = await resultSet.getRows(500);
+            if (!batch.length) break;
+            rows.push(...batch);
+          }
           await resultSet.close();
           // Lowercase keys for each row in the result set
           lowercasedOutBinds[key.toLowerCase()] = rows.map((row: any) => {

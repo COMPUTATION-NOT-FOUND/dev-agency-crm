@@ -3,7 +3,6 @@
 import { useState, useEffect } from "react" // Import useEffect
 import { useAuth } from "@/lib/auth-context"
 import { useRouter } from "next/navigation"
-import { Sidebar } from "@/components/layout/sidebar"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import dynamic from "next/dynamic"
@@ -109,7 +108,7 @@ export default function ReportsPage() {
 
   if (loading) {
     return (
-      <div className="flex h-screen bg-background items-center justify-center">
+      <div className="flex min-h-[60vh] items-center justify-center">
         <p className="text-foreground">Loading reports...</p>
       </div>
     )
@@ -117,7 +116,7 @@ export default function ReportsPage() {
 
   if (error) {
     return (
-      <div className="flex h-screen bg-background items-center justify-center">
+      <div className="flex min-h-[60vh] items-center justify-center">
         <p className="text-destructive">{error}</p>
       </div>
     )
@@ -132,8 +131,8 @@ export default function ReportsPage() {
 
   const totalProjects = (projectStatusCounts?.onTrackCount || 0) + (projectStatusCounts?.notOnTimeCount || 0);
   const processedProjectStatus = totalProjects > 0 ? [
-    { name: "On Track", value: Math.round(((projectStatusCounts.onTrackCount || 0) / totalProjects) * 100), color: "#22c55e" }, // Green
-    { name: "Not On Time", value: Math.round(((projectStatusCounts.notOnTimeCount || 0) / totalProjects) * 100), color: "#ef4444" }, // Red
+    { name: "On Track", value: Math.round(((projectStatusCounts?.onTrackCount || 0) / totalProjects) * 100), color: "#22c55e" }, // Green
+    { name: "Not On Time", value: Math.round(((projectStatusCounts?.notOnTimeCount || 0) / totalProjects) * 100), color: "#ef4444" }, // Red
   ].filter(project => project.value > 0) : [];
 
   const RADIAN = Math.PI / 180;
@@ -165,13 +164,11 @@ export default function ReportsPage() {
 
 
   return (
-    <div className="flex h-screen bg-background">
-      <Sidebar currentPath={currentPath} />
-
-      <div className="flex-1 overflow-auto">
+    <div className="flex min-h-full">
+      <div className="flex-1 min-w-0">
         {/* Top Bar */}
         <div className="bg-card border-b border-border sticky top-0 z-10">
-          <div className="px-8 py-4 flex justify-between items-center">
+          <div className="px-4 md:px-8 py-3 md:py-4 flex justify-between items-center">
             <div>
               <h1 className="text-2xl font-bold text-foreground">Analytics & Reports</h1>
               <p className="text-sm text-muted-foreground">Business insights and performance metrics</p>
@@ -180,7 +177,7 @@ export default function ReportsPage() {
         </div>
 
         {/* Main Content */}
-        <div className="p-8 space-y-8">
+        <div className="p-4 md:p-8 space-y-8">
           {/* Revenue Chart */}
           <Card className="bg-card border border-border">
             <CardHeader>

@@ -2,7 +2,6 @@
 import { useState, useEffect } from "react" // Import useEffect
 import { useAuth } from "@/lib/auth-context"
 import { useRouter } from "next/navigation"
-import { Sidebar } from "@/components/layout/sidebar"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Calendar, Users } from "lucide-react"
@@ -96,7 +95,7 @@ export default function PMProjectsPage() {
 
   if (loading) {
     return (
-      <div className="flex h-screen bg-background items-center justify-center">
+      <div className="flex min-h-[60vh] items-center justify-center">
         <p className="text-foreground">Loading projects...</p>
       </div>
     )
@@ -104,20 +103,18 @@ export default function PMProjectsPage() {
 
   if (error) {
     return (
-      <div className="flex h-screen bg-background items-center justify-center">
+      <div className="flex min-h-[60vh] items-center justify-center">
         <p className="text-destructive">{error}</p>
       </div>
     )
   }
 
   return (
-    <div className="flex h-screen bg-background">
-      <Sidebar currentPath={currentPath} />
-
-      <div className="flex-1 overflow-auto">
+    <div className="flex min-h-full">
+      <div className="flex-1 min-w-0">
         {/* Top Bar */}
         <div className="bg-card border-b border-border sticky top-0 z-10">
-          <div className="px-8 py-4 flex justify-between items-center">
+          <div className="px-4 md:px-8 py-3 md:py-4 flex justify-between items-center">
             <div>
               <h1 className="text-2xl font-bold text-foreground">My Projects</h1>
               <p className="text-sm text-muted-foreground">All assigned projects</p>
@@ -127,7 +124,7 @@ export default function PMProjectsPage() {
         </div>
 
         {/* Main Content */}
-        <div className="p-8">
+        <div className="p-4 md:p-8">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {projects.length === 0 ? (
               <p className="text-muted-foreground">No projects found for this Project Manager.</p>
@@ -165,7 +162,7 @@ export default function PMProjectsPage() {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-4 pt-2 border-t border-border">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-border">
                       <div className="flex items-center gap-2 text-muted-foreground text-sm">
                         <Calendar size={16} />
                         {project.deadline}

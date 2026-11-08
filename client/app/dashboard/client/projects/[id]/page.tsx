@@ -1,12 +1,13 @@
 "use client"
 
+import { StatusBadge } from "@/components/status-badge"
 import { useAuth } from "@/lib/auth-context"
 import { useRouter } from "next/navigation"
-import { Sidebar } from "@/components/layout/sidebar"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { useState, useEffect } from "react"
 import Link from "next/link"
+import { ProjectLifecycle } from "@/components/project-lifecycle"
 import { Calendar, Clock, CheckCircle2, AlertCircle } from "lucide-react"
 
 interface ProjectDetails {
@@ -85,7 +86,7 @@ export default function ClientProjectDetailsPage({ params }: { params: Promise<{
 
   if (loading) {
     return (
-      <div className="flex h-screen bg-background items-center justify-center">
+      <div className="flex min-h-[60vh] items-center justify-center">
         <p className="text-foreground">Loading details...</p>
       </div>
     )
@@ -93,29 +94,19 @@ export default function ClientProjectDetailsPage({ params }: { params: Promise<{
 
   if (error || !project) {
     return (
-      <div className="flex h-screen bg-background items-center justify-center">
+      <div className="flex min-h-[60vh] items-center justify-center">
         <p className="text-destructive">{error || "Project not found"}</p>
       </div>
     )
   }
 
-  const getStatusColor = (status: string) => {
-    switch (status?.toLowerCase()) {
-      case 'active': return 'text-primary'
-      case 'completed': return 'text-chart-3'
-      case 'delayed': return 'text-destructive'
-      default: return 'text-muted-foreground'
-    }
-  }
 
   return (
-    <div className="flex h-screen bg-background">
-      <Sidebar currentPath={currentPath} />
-
-      <div className="flex-1 overflow-auto">
+    <div className="flex min-h-full">
+      <div className="flex-1 min-w-0">
         {/* Top Bar */}
         <div className="bg-card border-b border-border sticky top-0 z-10">
-          <div className="px-8 py-4 flex justify-between items-center">
+          <div className="px-4 md:px-8 py-3 md:py-4 flex justify-between items-center">
             <div>
               <h1 className="text-2xl font-bold text-foreground">{project.name}</h1>
               <p className="text-sm text-muted-foreground">Project Overview</p>
@@ -129,7 +120,8 @@ export default function ClientProjectDetailsPage({ params }: { params: Promise<{
         </div>
 
         {/* Main Content */}
-        <div className="p-8 space-y-8">
+        <div className="p-4 md:p-8 space-y-8">
+          {projectId && <ProjectLifecycle projectId={projectId} />}
           
           {/* Project Status Card */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -149,7 +141,7 @@ export default function ClientProjectDetailsPage({ params }: { params: Promise<{
                 <CardContent className="space-y-4">
                     <div className="flex justify-between items-center">
                         <span className="text-muted-foreground">Current Status</span>
-                        <span className={`font-bold capitalize ${getStatusColor(project.status)}`}>{project.status}</span>
+                        <StatusBadge status={project.status} />
                     </div>
                     <div className="flex justify-between items-center">
                         <span className="text-muted-foreground">Deadline</span>

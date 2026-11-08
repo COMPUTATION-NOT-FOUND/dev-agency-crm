@@ -1,191 +1,177 @@
-
 "use client"
-import { useState, useEffect } from "react" // Import useEffect
-import { useAuth } from "@/lib/auth-context"
-import { useRouter } from "next/navigation"
-import { Sidebar } from "@/components/layout/sidebar"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
-import { Briefcase, AlertCircle, Clock, CheckCircle2 } from "lucide-react"
-import Link from "next/link"
-import { UpcomingMeetingsWidget } from "@/components/dashboard/upcoming-meetings-widget"
-import { UpcomingDeadlinesWidget } from "@/components/dashboard/upcoming-deadlines-widget"
 
-interface PMStats {
-  activeProjectsCount: number;
-  delayedProjectsCount: number;
-  onScheduleProjectsCount: number;
-  teamUtilization: number;
+import { useEffect } from "react"
+import Link from "next/link"
+import { useRouter } from "next/navigation"
+import { Loader2 } from "lucide-react"
+import { useAuth } from "@/lib/auth-context"
+import { useJson } from "@/lib/use-json"
+import { PageHeader, Stat } from "@/components/page-header"
+import { AttentionList, daysUntil, dueWords, greeting, todayLong, type AttentionItem } from "@/components/attention-list"
+import { ActivityFeed } from "@/components/activity-feed"
+import { StatusBadge } from "@/components/status-badge"
+import { UpcomingMeetingsWidget } from "@/components/dashboard/upcoming-meetings-widget"
+
+interface Stats {
+  activeProjectsCount: number
+  delayedProjectsCount: number
+  teamUtilization: number
+  milestonesOnTime: number
+  milestonesDelayed: number
+  developerUtilizations: { id: number; name: string; utilization: number }[]
+}
+interface Milestone {
+  id: number
+  name: string
+  project: string
+  status: string
+  duedate: string
+  owner: string
+  subtask_count: number
+  subtask_completed: number
+}
+interface Project {
+  id: number
+  name: string
+  client: string
+  progress: number
+  deadline: string
+  team: number
+  status: string
+}
+
+/** Late, due soon or on track, from the deadline and how far along the work is. */
+function scheduleOf(p: Project) {
+  if (p.status !== "in_progress") return p.status
+  const d = daysUntil(p.deadline)
+  if (d < 0) return "late"
+  return d <= 14 && p.progress < 80 ? "due_soon" : "on_track"
 }
 
 export default function PMDashboard() {
   const { user, isLoggedIn } = useAuth()
   const router = useRouter()
-  const [currentPath] = useState("/dashboard/pm")
-
-  const [stats, setStats] = useState<PMStats | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const ok = isLoggedIn && user?.role === "pm"
+  const q = ok ? `?userId=${user!.id}` : ""
+  const stats = useJson<Stats | null>(ok ? `/api/pm-dashboard-stats${q}` : null, null)
+  const milestones = useJson<Milestone[]>(ok ? `/api/pm-milestones${q}` : null, [])
+  const projects = useJson<Project[]>(ok ? `/api/pm-projects${q}` : null, [])
 
   useEffect(() => {
-    if (!isLoggedIn || user?.role !== "pm") {
-      router.push("/")
-      return
-    }
+    if (!ok) router.push("/")
+  }, [ok, router])
+  if (!ok) return null
 
-    const fetchStats = async () => {
-      try {
-        setLoading(true)
-        const response = await fetch(`/api/pm-dashboard-stats?userId=${user?.id}`)
-        if (!response.ok) {
-          throw new Error(`HTTP error! status: ${response.status}`)
-        }
-        const data = await response.json()
-        setStats(data)
-      } catch (err) {
-        console.error("Failed to fetch PM dashboard stats:", err)
-        setError("Failed to load dashboard statistics.")
-      } finally {
-        setLoading(false)
-      }
-    }
+  const open = (milestones.data ?? []).filter((m) => m.status !== "done" && m.duedate)
+  const late = open.filter((m) => daysUntil(m.duedate) < 0)
+  const soon = open.filter((m) => daysUntil(m.duedate) >= 0 && daysUntil(m.duedate) <= 7)
+  const active = (projects.data ?? []).filter((p) => p.status === "in_progress")
+  const signOff = active.filter((p) => Number(p.progress) >= 100)
 
-    if (user?.id) { // Only fetch if user ID is available
-      fetchStats()
-    }
-  }, [isLoggedIn, user?.role, user?.id, router])
+  const items: AttentionItem[] = [
+    ...late.map((m) => ({
+      key: `late${m.id}`,
+      tone: "bad" as const,
+      title: `${m.name} is ${dueWords(m.duedate)}`,
+      detail: `${m.project} · ${m.subtask_completed}/${m.subtask_count} tasks done`,
+      href: "/dashboard/pm/milestones",
+      action: "Unblock",
+    })),
+    ...soon.map((m) => ({
+      key: `soon${m.id}`,
+      tone: "stale" as const,
+      title: `${m.name} ${dueWords(m.duedate)}`,
+      detail: `${m.project} · ${m.subtask_completed}/${m.subtask_count} tasks done`,
+      href: "/dashboard/pm/milestones",
+      action: "Check",
+    })),
+    ...signOff.map((p) => ({
+      key: `sign${p.id}`,
+      tone: "info" as const,
+      title: `${p.name} is ready to sign off`,
+      detail: `${p.client} · every milestone is done`,
+      href: `/dashboard/pm/projects/${p.id}`,
+      action: "Sign off",
+    })),
+  ]
 
-
-  if (!isLoggedIn || user?.role !== "pm") {
-    return null
-  }
-
-  if (loading) {
-    return (
-      <div className="flex h-screen bg-background items-center justify-center">
-        <p className="text-foreground">Loading dashboard...</p>
-      </div>
-    )
-  }
-
-  if (error) {
-    return (
-      <div className="flex h-screen bg-background items-center justify-center">
-        <p className="text-destructive">{error}</p>
-      </div>
-    )
-  }
+  const busiest = [...(stats.data?.developerUtilizations ?? [])].sort((a, b) => b.utilization - a.utilization)
+  const error = stats.error || milestones.error || projects.error
 
   return (
-    <div className="flex h-screen bg-background">
-      <Sidebar currentPath={currentPath} />
-
-      <div className="flex-1 overflow-auto">
-        {/* Top Bar */}
-        <div className="bg-card border-b border-border sticky top-0 z-10">
-          <div className="px-8 py-4 flex justify-between items-center">
-            <div>
-              <h1 className="text-2xl font-bold text-foreground">Project Management Dashboard</h1>
-              <p className="text-sm text-muted-foreground">Track all projects and milestones</p>
-            </div>
-            
-          </div>
+    <div className="min-h-full">
+      <PageHeader title={greeting(user?.name)} subtitle={todayLong()} />
+      <div className="space-y-6 p-4 md:p-8">
+        {error && <p className="text-sm text-bad">{error}</p>}
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <Stat label="Projects running" value={active.length} hint={`${stats.data?.delayedProjectsCount ?? 0} delayed`} />
+          <Stat label="Late milestones" value={late.length} tone={late.length ? "bad" : "ok"} hint={late.length ? "Need a decision" : "None late"} />
+          <Stat label="Due this week" value={soon.length} tone={soon.length ? "stale" : undefined} />
+          <Stat label="Your load" value={`${stats.data?.teamUtilization ?? "–"}%`} hint="Active projects out of a 5-project limit" />
         </div>
 
-        {/* Main Content */}
-        <div className="p-8">
-          {/* Stats Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-            <Card className="bg-card border border-border">
-              <CardContent className="pt-6">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <p className="text-sm text-muted-foreground mb-2">Active Projects</p>
-                    <p className="text-3xl font-bold text-foreground">{stats?.activeProjectsCount}</p>
-                  </div>
-                  <div className="p-3 bg-primary/10 rounded-lg">
-                    <Briefcase className="text-primary" size={24} />
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+        <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
+          <div className="space-y-6">
+            {milestones.loading || projects.loading ? (
+              <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
+                <Loader2 size={16} className="animate-spin" aria-hidden /> Checking your projects…
+              </p>
+            ) : (
+              <AttentionList items={items} allClear="Every milestone is on track." />
+            )}
 
-            <Card className="bg-card border border-border">
-              <CardContent className="pt-6">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <p className="text-sm text-muted-foreground mb-2">Delayed Projects</p>
-                    <p className="text-3xl font-bold text-foreground">{stats?.delayedProjectsCount}</p>
-                  </div>
-                  <div className="p-3 bg-destructive/10 rounded-lg">
-                    <AlertCircle className="text-destructive" size={24} />
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="bg-card border border-border">
-              <CardContent className="pt-6">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <p className="text-sm text-muted-foreground mb-2">On Schedule</p>
-                    <p className="text-3xl font-bold text-foreground">{stats?.onScheduleProjectsCount}</p>
-                  </div>
-                  <div className="p-3 bg-chart-3/10 rounded-lg">
-                    <CheckCircle2 className="text-chart-3" size={24} />
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="bg-card border border-border">
-              <CardContent className="pt-6">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <p className="text-sm text-muted-foreground mb-2">Team Utilization</p>
-                    <p className="text-3xl font-bold text-foreground">{stats?.teamUtilization}%</p>
-                  </div>
-                  <div className="p-3 bg-accent/10 rounded-lg">
-                    <Clock className="text-accent" size={24} />
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+            <section className="rounded-lg border border-border bg-card p-4 md:p-5">
+              <div className="mb-3 flex items-baseline justify-between">
+                <h2 className="text-base font-semibold text-foreground">Your projects</h2>
+                <Link href="/dashboard/pm/projects" className="text-sm text-primary hover:underline">
+                  See all
+                </Link>
+              </div>
+              {active.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No projects running. New ones arrive when an admin approves a proposal.</p>
+              ) : (
+                <ul className="space-y-4">
+                  {active.map((p) => (
+                    <li key={p.id}>
+                      <Link href={`/dashboard/pm/projects/${p.id}`} className="group block">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-medium text-foreground group-hover:text-primary">{p.name}</span>
+                          <StatusBadge status={scheduleOf(p)} />
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          {p.client} · {p.team} on the team · {dueWords(p.deadline).replace("due", "deadline")}
+                        </p>
+                        <div className="mt-2 h-2 rounded-full bg-secondary" role="progressbar" aria-valuenow={p.progress} aria-valuemin={0} aria-valuemax={100} aria-label={`${p.name} progress`}>
+                          <div className="h-2 rounded-full bg-primary" style={{ width: `${Math.min(100, p.progress)}%` }} />
+                        </div>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+            <ActivityFeed limit={8} title="What happened lately" />
           </div>
 
-          {/* Widgets */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8 h-64">
-            <UpcomingMeetingsWidget userId={user?.id || 0} role="pm" />
-            <UpcomingDeadlinesWidget userId={user?.id || 0} role="pm" />
-          </div>
-
-          {/* Quick Navigation */}
-          <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-            <Link href="/dashboard/pm/projects">
-              <Button variant="outline" className="w-full bg-secondary border-border hover:bg-secondary/80">
-                View Projects
-              </Button>
-            </Link>
-            <Link href="/dashboard/pm/milestones">
-              <Button variant="outline" className="w-full bg-secondary border-border hover:bg-secondary/80">
-                Milestones
-              </Button>
-            </Link>
-            <Link href="/dashboard/pm/meetings">
-              <Button variant="outline" className="w-full bg-secondary border-border hover:bg-secondary/80">
-                Meetings
-              </Button>
-            </Link>
-            <Link href="/dashboard/admin">
-              <Button variant="outline" className="w-full bg-secondary border-border hover:bg-secondary/80">
-                Admin Dashboard
-              </Button>
-            </Link>
-            <Link href="/">
-              <Button variant="outline" className="w-full bg-secondary border-border hover:bg-secondary/80">
-                Logout
-              </Button>
-            </Link>
+          <div className="space-y-6">
+            <UpcomingMeetingsWidget userId={user!.id} role="pm" />
+            {busiest.length > 0 && (
+              <section className="rounded-lg border border-border bg-card p-4 md:p-5">
+                <h2 className="mb-1 text-base font-semibold text-foreground">Who has room</h2>
+                <p className="mb-3 text-xs text-muted-foreground">Active projects each developer is on, out of a 3-project limit.</p>
+                <ul className="space-y-2">
+                  {busiest.map((d) => (
+                    <li key={d.id} className="flex items-center gap-3 text-sm">
+                      <span className="w-32 shrink-0 truncate text-foreground">{d.name}</span>
+                      <span className="h-2 flex-1 rounded-full bg-secondary">
+                        <span className="block h-2 rounded-full bg-primary" style={{ width: `${d.utilization}%` }} />
+                      </span>
+                      <span className="w-10 text-right tabular-nums text-muted-foreground">{d.utilization}%</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
           </div>
         </div>
       </div>

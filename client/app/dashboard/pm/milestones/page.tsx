@@ -2,7 +2,6 @@
 import { useState, useEffect } from "react"
 import { useAuth } from "@/lib/auth-context"
 import { useRouter } from "next/navigation"
-import { Sidebar } from "@/components/layout/sidebar"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Plus, CheckCircle, AlertCircle, Clock, ChevronDown, ChevronUp } from "lucide-react"
@@ -11,6 +10,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { notify } from "@/lib/notify"
+import { confirmAction } from "@/components/confirm-dialog"
 
 interface Subtask {
   id: number;
@@ -105,7 +106,7 @@ export default function MilestonesPage() {
 
   const handleAddSubtask = async () => {
     if (!newSubtaskTitle || !newSubtaskDueDate || !activeMilestoneId) {
-        alert("Please fill in required fields")
+        notify("Please fill in required fields")
         return
     }
 
@@ -139,7 +140,7 @@ export default function MilestonesPage() {
             }
             fetchMilestones() // Refresh main list to update counts
         } else {
-            alert("Failed to create subtask")
+            notify("Failed to create subtask")
         }
     } catch (err) {
         console.error("Error creating subtask", err)
@@ -162,7 +163,7 @@ export default function MilestonesPage() {
                 fetchMilestones(); 
             }
         } else {
-            alert("Failed to update status");
+            notify("Failed to update status");
         }
     } catch (err) {
         console.error("Error updating status:", err);
@@ -171,12 +172,12 @@ export default function MilestonesPage() {
 
   const handleMarkMilestoneComplete = async (milestone: Milestone) => {
     if (milestone.status === 'done') {
-      alert("Milestone is already completed.");
+      notify("Milestone is already completed.");
       return;
     }
 
     if (milestone.subtask_count > milestone.subtask_completed) {
-      if (!confirm(`This milestone still has ${milestone.subtask_count - milestone.subtask_completed} incomplete subtasks. Are you sure you want to mark it as done?`)) {
+      if (!await confirmAction(`This milestone still has ${milestone.subtask_count - milestone.subtask_completed} incomplete subtasks. Are you sure you want to mark it as done?`)) {
         return;
       }
     }
@@ -189,10 +190,10 @@ export default function MilestonesPage() {
       });
 
       if (res.ok) {
-        alert(`Milestone "${milestone.name}" marked as done.`);
+        notify(`Milestone "${milestone.name}" marked as done.`);
         fetchMilestones(); // Refresh
       } else {
-        alert("Failed to mark milestone as done.");
+        notify("Failed to mark milestone as done.");
       }
     } catch (err) {
       console.error("Error marking milestone as done:", err);
@@ -223,7 +224,7 @@ export default function MilestonesPage() {
 
   if (loading) {
     return (
-      <div className="flex h-screen bg-background items-center justify-center">
+      <div className="flex min-h-[60vh] items-center justify-center">
         <p className="text-foreground">Loading milestones...</p>
       </div>
     )
@@ -231,19 +232,17 @@ export default function MilestonesPage() {
 
   if (error) {
     return (
-      <div className="flex h-screen bg-background items-center justify-center">
+      <div className="flex min-h-[60vh] items-center justify-center">
         <p className="text-destructive">{error}</p>
       </div>
     )
   }
 
   return (
-    <div className="flex h-screen bg-background">
-      <Sidebar currentPath={currentPath} />
-
-      <div className="flex-1 overflow-auto">
+    <div className="flex min-h-full">
+      <div className="flex-1 min-w-0">
         <div className="bg-card border-b border-border sticky top-0 z-10">
-          <div className="px-8 py-4 flex justify-between items-center">
+          <div className="px-4 md:px-8 py-3 md:py-4 flex justify-between items-center">
             <div>
               <h1 className="text-2xl font-bold text-foreground">Milestones</h1>
               <p className="text-sm text-muted-foreground">Track project milestones and tasks</p>
@@ -251,7 +250,7 @@ export default function MilestonesPage() {
           </div>
         </div>
 
-        <div className="p-8">
+        <div className="p-4 md:p-8">
           <div className="space-y-4">
             {milestones.length === 0 ? (
               <p className="text-muted-foreground">No milestones found.</p>

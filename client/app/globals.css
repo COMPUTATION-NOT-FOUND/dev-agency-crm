@@ -3,81 +3,58 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Light, calm workspace. Colour is kept for status and data; everything else is ink on white. */
 :root {
-  /* Modern SaaS Dark Theme */
-  --background: oklch(0.12 0 0);
-  --foreground: oklch(0.95 0 0);
-  --card: oklch(0.17 0 0);
-  --card-foreground: oklch(0.95 0 0);
-  --popover: oklch(0.17 0 0);
-  --popover-foreground: oklch(0.95 0 0);
-  --primary: oklch(0.58 0.23 263.86);
-  --primary-foreground: oklch(0.95 0 0);
-  --secondary: oklch(0.22 0 0);
-  --secondary-foreground: oklch(0.95 0 0);
-  --muted: oklch(0.35 0 0);
-  --muted-foreground: oklch(0.65 0 0);
-  --accent: oklch(0.62 0.24 262.16);
-  --accent-foreground: oklch(0.95 0 0);
-  --destructive: oklch(0.52 0.22 27.33);
-  --destructive-foreground: oklch(0.95 0 0);
-  --border: oklch(0.22 0 0);
-  --input: oklch(0.22 0 0);
-  --ring: oklch(0.58 0.23 263.86);
-  --chart-1: oklch(0.58 0.23 263.86);
-  --chart-2: oklch(0.52 0.22 27.33);
-  --chart-3: oklch(0.72 0.18 95);
-  --chart-4: oklch(0.62 0.18 192.16);
-  --chart-5: oklch(0.65 0.15 44);
-  --radius: 0.5rem;
-  --sidebar: oklch(0.15 0 0);
-  --sidebar-foreground: oklch(0.95 0 0);
-  --sidebar-primary: oklch(0.58 0.23 263.86);
-  --sidebar-primary-foreground: oklch(0.95 0 0);
-  --sidebar-accent: oklch(0.25 0 0);
-  --sidebar-accent-foreground: oklch(0.95 0 0);
-  --sidebar-border: oklch(0.22 0 0);
-  --sidebar-ring: oklch(0.58 0.23 263.86);
-}
+  --background: #f4f7fb;      /* canvas */
+  --foreground: #1a2230;      /* ink */
+  --card: #ffffff;            /* surface */
+  --card-foreground: #1a2230;
+  --popover: #ffffff;
+  --popover-foreground: #1a2230;
+  --primary: #2f5bc2;
+  --primary-foreground: #ffffff;
+  --secondary: #eef1f6;
+  --secondary-foreground: #1a2230;
+  --muted: #eef1f6;
+  --muted-foreground: #565e6c;
+  --accent: #e6edfa;          /* hover / selected surface */
+  --accent-foreground: #1f3f8c;
+  --destructive: #ba362e;
+  --destructive-foreground: #ffffff;
+  --border: #ccd1db;
+  --input: #ccd1db;
+  --ring: #2f5bc2;
 
-.dark {
-  --background: oklch(0.12 0 0);
-  --foreground: oklch(0.95 0 0);
-  --card: oklch(0.17 0 0);
-  --card-foreground: oklch(0.95 0 0);
-  --popover: oklch(0.17 0 0);
-  --popover-foreground: oklch(0.95 0 0);
-  --primary: oklch(0.58 0.23 263.86);
-  --primary-foreground: oklch(0.95 0 0);
-  --secondary: oklch(0.22 0 0);
-  --secondary-foreground: oklch(0.95 0 0);
-  --muted: oklch(0.35 0 0);
-  --muted-foreground: oklch(0.65 0 0);
-  --accent: oklch(0.62 0.24 262.16);
-  --accent-foreground: oklch(0.95 0 0);
-  --destructive: oklch(0.52 0.22 27.33);
-  --destructive-foreground: oklch(0.95 0 0);
-  --border: oklch(0.22 0 0);
-  --input: oklch(0.22 0 0);
-  --ring: oklch(0.58 0.23 263.86);
-  --chart-1: oklch(0.58 0.23 263.86);
-  --chart-2: oklch(0.52 0.22 27.33);
-  --chart-3: oklch(0.72 0.18 95);
-  --chart-4: oklch(0.62 0.18 192.16);
-  --chart-5: oklch(0.65 0.15 44);
-  --sidebar: oklch(0.15 0 0);
-  --sidebar-foreground: oklch(0.95 0 0);
-  --sidebar-primary: oklch(0.58 0.23 263.86);
-  --sidebar-primary-foreground: oklch(0.95 0 0);
-  --sidebar-accent: oklch(0.25 0 0);
-  --sidebar-accent-foreground: oklch(0.95 0 0);
-  --sidebar-border: oklch(0.22 0 0);
-  --sidebar-ring: oklch(0.58 0.23 263.86);
+  --ok: #1e7546;
+  --ok-soft: #e3f3ea;
+  --bad: #ba362e;
+  --bad-soft: #fbe9e7;
+  --stale: #925b0c;
+  --stale-soft: #fbf0dc;
+  --info: #2f5bc2;
+  --info-soft: #e6edfa;
+
+  --chart-1: #2f5bc2;
+  --chart-2: #ba362e;
+  --chart-3: #1e7546;
+  --chart-4: #0f6e86;
+  --chart-5: #925b0c;
+  --radius: 0.5rem;
+
+  --sidebar: #ffffff;
+  --sidebar-foreground: #1a2230;
+  --sidebar-primary: #2f5bc2;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e6edfa;
+  --sidebar-accent-foreground: #1f3f8c;
+  --sidebar-border: #ccd1db;
+  --sidebar-ring: #2f5bc2;
 }
 
 @theme inline {
-  --font-sans: "Geist", "Geist Fallback";
-  --font-mono: "Geist Mono", "Geist Mono Fallback";
+  --font-sans: var(--font-public-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --breakpoint-desk: 1000px;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -97,6 +74,14 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --color-stale: var(--stale);
+  --color-stale-soft: var(--stale-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
@@ -120,43 +105,30 @@
   * {
     @apply border-border outline-ring/50;
   }
+  html {
+    color-scheme: light;
+  }
   body {
     @apply bg-background text-foreground;
+    font-variant-numeric: tabular-nums;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  /* Comfortable touch targets on phones and tablets. */
+  @media (pointer: coarse) {
+    button, [role="button"], a.touch, input, select, textarea, [role="combobox"] {
+      min-height: 44px;
+    }
   }
 }
 
-@layer components {
-  .sidebar-nav {
-    @apply flex flex-col gap-1;
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
-
-  .sidebar-nav-item {
-    @apply relative flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm font-medium transition-colors cursor-pointer hover:bg-sidebar-accent hover:text-sidebar-accent-foreground;
-  }
-
-  .sidebar-nav-item.active {
-    @apply bg-sidebar-primary text-sidebar-primary-foreground;
-  }
-
-  .stat-card {
-    @apply bg-card border border-border rounded-lg p-6 flex flex-col gap-2;
-  }
-
-  .stat-value {
-    @apply text-3xl font-bold text-foreground;
-  }
-
-  .stat-label {
-    @apply text-sm text-muted-foreground;
-  }
-}
-
-/* Fix for date/time input icons in dark mode */
-.dark input[type="date"]::-webkit-calendar-picker-indicator,
-.dark input[type="time"]::-webkit-calendar-picker-indicator {
-  filter: invert(1) brightness(2) !important; /* Invert and brighten */
-  background-color: var(--background) !important; /* Ensure background of indicator is dark */
-  border-radius: 2px; /* Add some rounding if needed */
-  padding: 2px; /* Add some padding */
-  cursor: pointer;
 }

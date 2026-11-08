@@ -12,7 +12,7 @@ interface Deadline {
   type: 'task' | 'milestone' | 'project';
 }
 
-export function UpcomingDeadlinesWidget({ userId, role }: { userId: number; role: string }) {
+export function UpcomingDeadlinesWidget({ userId, role }: { userId: number | string; role: string }) {
   const [deadlines, setDeadlines] = useState<Deadline[]>([])
   const [loading, setLoading] = useState(true)
 

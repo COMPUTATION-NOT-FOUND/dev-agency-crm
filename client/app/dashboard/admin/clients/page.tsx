@@ -2,12 +2,12 @@
 
 import { useAuth } from "@/lib/auth-context"
 import { useRouter } from "next/navigation"
-import { Sidebar } from "@/components/layout/sidebar"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Search, Plus, Eye, Mail, X } from "lucide-react"
 import Link from "next/link"
+import { notify } from "@/lib/notify"
 import { useState, useEffect } from "react" // Ensure useEffect is imported
 
 interface Client {
@@ -70,6 +70,11 @@ export default function ClientsPage() {
       setLoading(false)
     }
   }
+
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get("q")
+    if (q) setSearchTerm(q)
+  }, [])
 
   useEffect(() => {
     if (!isLoggedIn || user?.role !== "admin") {
@@ -138,17 +143,17 @@ export default function ClientsPage() {
         fetchClients() // Refresh list
       } else {
         const errorData = await response.json()
-        alert(`Failed to create client: ${errorData.error}`)
+        notify(`Failed to create client: ${errorData.error}`)
       }
     } catch (err) {
       console.error("Error creating client:", err)
-      alert("An error occurred while creating the client.")
+      notify("An error occurred while creating the client.")
     }
   }
 
   if (loading) {
     return (
-      <div className="flex h-screen bg-background items-center justify-center">
+      <div className="flex min-h-[60vh] items-center justify-center">
         <p className="text-foreground">Loading clients...</p>
       </div>
     )
@@ -156,20 +161,18 @@ export default function ClientsPage() {
 
   if (error) {
     return (
-      <div className="flex h-screen bg-background items-center justify-center">
+      <div className="flex min-h-[60vh] items-center justify-center">
         <p className="text-destructive">{error}</p>
       </div>
     )
   }
 
   return (
-    <div className="flex h-screen bg-background">
-      <Sidebar currentPath={currentPath} />
-
-      <div className="flex-1 overflow-auto">
+    <div className="flex min-h-full">
+      <div className="flex-1 min-w-0">
         {/* Top Bar */}
         <div className="bg-card border-b border-border sticky top-0 z-10">
-          <div className="px-8 py-4 flex justify-between items-center">
+          <div className="px-4 md:px-8 py-3 md:py-4 flex justify-between items-center">
             <div>
               <h1 className="text-2xl font-bold text-foreground">Clients</h1>
               <p className="text-sm text-muted-foreground">Manage all clients and relationships</p>
@@ -179,7 +182,7 @@ export default function ClientsPage() {
         </div>
 
         {/* Main Content */}
-        <div className="p-8">
+        <div className="p-4 md:p-8">
           {/* Add Client Form */}
           {showAddForm && (
             <Card className="bg-card border border-border mb-8">

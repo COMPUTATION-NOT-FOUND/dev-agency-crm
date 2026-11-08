@@ -2,7 +2,6 @@
 
 import { useAuth } from "@/lib/auth-context"
 import { useRouter } from "next/navigation"
-import { Sidebar } from "@/components/layout/sidebar"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { CheckCircle, Flag } from "lucide-react"
@@ -63,20 +62,18 @@ export default function MilestonesPage() {
     return status.toLowerCase() === "done" ? "text-chart-3" : "text-muted-foreground";
   }
 
-  if (loading) return <div className="flex h-screen bg-background items-center justify-center"><p className="text-foreground">Loading milestones...</p></div>
-  if (error) return <div className="flex h-screen bg-background items-center justify-center"><p className="text-destructive">{error}</p></div>
+  if (loading) return <div className="flex min-h-[60vh] items-center justify-center"><p className="text-foreground">Loading milestones...</p></div>
+  if (error) return <div className="flex min-h-[60vh] items-center justify-center"><p className="text-destructive">{error}</p></div>
 
   return (
-    <div className="flex h-screen bg-background">
-      <Sidebar currentPath={currentPath} />
-      <div className="flex-1 overflow-auto">
+    <div className="flex min-h-full">      <div className="flex-1 min-w-0">
         <div className="bg-card border-b border-border sticky top-0 z-10">
-          <div className="px-8 py-4">
+          <div className="px-4 md:px-8 py-3 md:py-4">
             <h1 className="text-2xl font-bold text-foreground">Milestones</h1>
             <p className="text-sm text-muted-foreground">Key project deliverables</p>
           </div>
         </div>
-        <div className="p-8">
+        <div className="p-4 md:p-8">
           <div className="space-y-3">
             {milestones.length === 0 ? <p className="text-muted-foreground">No milestones found.</p> : milestones.map((milestone) => (
               <Card key={milestone.id} className="bg-card border border-border">

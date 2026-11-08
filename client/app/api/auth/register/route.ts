@@ -1,4 +1,5 @@
 import { executeQuery } from "@/lib/oracle";
+import { hashPassword } from "@/lib/password";
 import { NextRequest, NextResponse } from "next/server";
 import * as oracledb from 'oracledb';
 
@@ -17,7 +18,7 @@ export async function POST(req: NextRequest) {
       p_contact_name: name, // For signup, we assume the user is the primary contact
       p_email: email,
       p_phone: phone || '',
-      p_password: password,
+      p_password: await hashPassword(password),
       p_status: 'Active',
       p_client_id: { dir: oracledb.BIND_OUT, type: oracledb.NUMBER },
       p_success: { dir: oracledb.BIND_OUT, type: oracledb.NUMBER },

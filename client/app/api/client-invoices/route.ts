@@ -1,33 +1,30 @@
-import { executeQuery } from "@/lib/oracle";
-import { NextRequest, NextResponse } from "next/server";
-import * as oracledb from 'oracledb';
+import { NextRequest, NextResponse } from "next/server"
+import oracledb from "oracledb"
+import { executeQuery } from "@/lib/oracle"
+import { currentUser } from "@/lib/access"
 
+/**
+ * GET /api/client-invoices → the signed-in client's invoices.
+ * An admin may pass ?userId= to see one client's invoices.
+ */
 export async function GET(req: NextRequest) {
+  const user = await currentUser(req)
+  if (!user) return NextResponse.json({ error: "Sign in first." }, { status: 401 })
+
+  let userId: number
+  if (user.role === "client") userId = Number(user.id)
+  else if (user.role === "admin" && req.nextUrl.searchParams.get("userId")) userId = Number(req.nextUrl.searchParams.get("userId"))
+  else return NextResponse.json({ error: "Only clients have invoices." }, { status: 403 })
+
   try {
-    const { searchParams } = new URL(req.url);
-    const userId = searchParams.get('userId');
-
-    if (!userId) {
-      return NextResponse.json({ error: "User ID is required" }, { status: 400 });
-    }
-
-    const bindVars = {
-      p_user_id: Number(userId),
-      p_invoices_cursor: { dir: oracledb.BIND_OUT, type: oracledb.CURSOR },
-    };
-
-    const result = await executeQuery<{
-      p_invoices_cursor: any[]; // Adjust type based on actual cursor content
-    }>(`BEGIN get_client_invoices(:p_user_id, :p_invoices_cursor); END;`, bindVars);
-
-    if (result && result.p_invoices_cursor) {
-      // Assuming the cursor returns an array of invoice objects
-      return NextResponse.json(result.p_invoices_cursor);
-    } else {
-      return NextResponse.json({ error: "No invoices found for this client" }, { status: 404 });
-    }
-  } catch (error) {
-    console.error("Error fetching client invoices:", error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    const result = await executeQuery<{ invoices: unknown[] }>(`BEGIN get_client_invoices(:u, :invoices); END;`, {
+      u: userId,
+      invoices: { dir: oracledb.BIND_OUT, type: oracledb.CURSOR },
+    })
+    return NextResponse.json(result?.invoices ?? [])
+  } catch (error: any) {
+    if (String(error?.message).includes("ORA-01403")) return NextResponse.json([])
+    console.error("Error fetching client invoices:", error)
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 })
   }
 }

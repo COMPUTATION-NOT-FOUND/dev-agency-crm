@@ -2,7 +2,6 @@
 import { useState, useEffect } from "react" // Import useEffect
 import { useAuth } from "@/lib/auth-context"
 import { useRouter } from "next/navigation"
-import { Sidebar } from "@/components/layout/sidebar"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import Link from "next/link"
@@ -62,7 +61,7 @@ export default function PMReportsPage() {
 
   if (loading) {
     return (
-      <div className="flex h-screen bg-background items-center justify-center">
+      <div className="flex min-h-[60vh] items-center justify-center">
         <p className="text-foreground">Loading reports...</p>
       </div>
     )
@@ -70,7 +69,7 @@ export default function PMReportsPage() {
 
   if (error) {
     return (
-      <div className="flex h-screen bg-background items-center justify-center">
+      <div className="flex min-h-[60vh] items-center justify-center">
         <p className="text-destructive">{error}</p>
       </div>
     )
@@ -125,20 +124,18 @@ export default function PMReportsPage() {
   ]
 
   return (
-    <div className="flex h-screen bg-background">
-      <Sidebar currentPath={currentPath} />
-
-      <div className="flex-1 overflow-auto">
+    <div className="flex min-h-full">
+      <div className="flex-1 min-w-0">
         {/* Top Bar */}
         <div className="bg-card border-b border-border sticky top-0 z-10">
-          <div className="px-8 py-4">
+          <div className="px-4 md:px-8 py-3 md:py-4">
             <h1 className="text-2xl font-bold text-foreground">Reports</h1>
             <p className="text-sm text-muted-foreground">Project performance metrics</p>
           </div>
         </div>
 
         {/* Main Content */}
-        <div className="p-8 space-y-8">
+        <div className="p-4 md:p-8 space-y-8">
           
           {/* Project Overview Section */}
           <div>
@@ -169,7 +166,7 @@ export default function PMReportsPage() {
                                 <p className="text-sm text-muted-foreground">{stat.label}</p>
                                 {stat.icon}
                             </div>
-                            <p className="text-3xl font-bold text-foreground mb-1">{stat.value}</p>
+                            <p className="text-2xl md:text-3xl font-bold text-foreground mb-1">{stat.value}</p>
                             <p className="text-xs text-muted-foreground">{stat.description}</p>
                         </CardContent>
                     </Card>

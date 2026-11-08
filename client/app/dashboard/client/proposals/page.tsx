@@ -2,7 +2,6 @@
 
 import { useAuth } from "@/lib/auth-context"
 import { useRouter } from "next/navigation"
-import { Sidebar } from "@/components/layout/sidebar"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -11,6 +10,7 @@ import { FileText, Download, CheckCircle, XCircle, Plus, Edit } from "lucide-rea
 import Link from "next/link"
 import { useState, useEffect } from "react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
+import { notify } from "@/lib/notify"
 
 interface Proposal {
   id: number;
@@ -117,11 +117,11 @@ export default function ClientProposalsPage() {
         fetchProposals()
       } else {
         const errorData = await response.json()
-        alert(`Failed to create proposal: ${errorData.error}`)
+        notify(`Failed to create proposal: ${errorData.error}`)
       }
     } catch (err) {
       console.error("Error creating proposal:", err)
-      alert("An error occurred while creating the proposal.")
+      notify("An error occurred while creating the proposal.")
     }
   }
 
@@ -164,7 +164,7 @@ export default function ClientProposalsPage() {
             setShowEditDialog(false)
             fetchProposals()
         } else {
-            alert("Failed to update proposal")
+            notify("Failed to update proposal")
         }
     } catch (err) {
         console.error("Error updating proposal:", err)
@@ -190,7 +190,7 @@ export default function ClientProposalsPage() {
 
   if (loading) {
     return (
-      <div className="flex h-screen bg-background items-center justify-center">
+      <div className="flex min-h-[60vh] items-center justify-center">
         <p className="text-foreground">Loading proposals...</p>
       </div>
     )
@@ -198,20 +198,18 @@ export default function ClientProposalsPage() {
 
   if (error) {
     return (
-      <div className="flex h-screen bg-background items-center justify-center">
+      <div className="flex min-h-[60vh] items-center justify-center">
         <p className="text-destructive">{error}</p>
       </div>
     )
   }
 
   return (
-    <div className="flex h-screen bg-background">
-      <Sidebar currentPath={currentPath} />
-
-      <div className="flex-1 overflow-auto">
+    <div className="flex min-h-full">
+      <div className="flex-1 min-w-0">
         {/* Top Bar */}
         <div className="bg-card border-b border-border sticky top-0 z-10">
-          <div className="px-8 py-4 flex justify-between items-center">
+          <div className="px-4 md:px-8 py-3 md:py-4 flex justify-between items-center">
             <div>
               <h1 className="text-2xl font-bold text-foreground">Proposals</h1>
               <p className="text-sm text-muted-foreground">View and manage proposals</p>
@@ -227,7 +225,7 @@ export default function ClientProposalsPage() {
         </div>
 
         {/* Main Content */}
-        <div className="p-8">
+        <div className="p-4 md:p-8">
           {/* Create Proposal Form */}
           {showCreateForm && (
             <Card className="bg-card border border-border mb-8">
@@ -401,7 +399,7 @@ export default function ClientProposalsPage() {
               <DialogTitle>Proposal Details</DialogTitle>
             </DialogHeader>
             <div className="space-y-4 py-4">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <h4 className="font-semibold text-sm text-muted-foreground">Title</h4>
                   <p className="text-foreground">{viewProposal?.title}</p>
@@ -472,7 +470,7 @@ export default function ClientProposalsPage() {
                         <label className="text-sm font-medium block mb-1">Title</label>
                         <Input value={editTitle} onChange={(e) => setEditTitle(e.target.value)} />
                     </div>
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div>
                             <label className="text-sm font-medium block mb-1">Value ($)</label>
                             <Input type="number" value={editValue} onChange={(e) => setEditValue(e.target.value)} />

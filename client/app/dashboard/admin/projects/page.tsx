@@ -2,11 +2,11 @@
 
 import { useAuth } from "@/lib/auth-context"
 import { useRouter } from "next/navigation"
-import { Sidebar } from "@/components/layout/sidebar"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Plus, Calendar, Users } from "lucide-react"
 import Link from "next/link"
+import { notify } from "@/lib/notify"
 import { useState, useEffect } from "react" // Import useEffect
 
 interface Project {
@@ -103,17 +103,17 @@ export default function ProjectsPage() {
         fetchData() // Refresh list
       } else {
         const errorData = await response.json()
-        alert(`Failed to create project: ${errorData.error}`)
+        notify(`Failed to create project: ${errorData.error}`)
       }
     } catch (err) {
       console.error("Error creating project:", err)
-      alert("An error occurred while creating the project.")
+      notify("An error occurred while creating the project.")
     }
   }
 
   if (loading) {
     return (
-      <div className="flex h-screen bg-background items-center justify-center">
+      <div className="flex min-h-[60vh] items-center justify-center">
         <p className="text-foreground">Loading projects...</p>
       </div>
     )
@@ -121,20 +121,18 @@ export default function ProjectsPage() {
 
   if (error) {
     return (
-      <div className="flex h-screen bg-background items-center justify-center">
+      <div className="flex min-h-[60vh] items-center justify-center">
         <p className="text-destructive">{error}</p>
       </div>
     )
   }
 
   return (
-    <div className="flex h-screen bg-background">
-      <Sidebar currentPath={currentPath} />
-
-      <div className="flex-1 overflow-auto">
+    <div className="flex min-h-full">
+      <div className="flex-1 min-w-0">
         {/* Top Bar */}
         <div className="bg-card border-b border-border sticky top-0 z-10">
-          <div className="px-8 py-4 flex justify-between items-center">
+          <div className="px-4 md:px-8 py-3 md:py-4 flex justify-between items-center">
             <div>
               <h1 className="text-2xl font-bold text-foreground">Projects</h1>
               <p className="text-sm text-muted-foreground">All active and archived projects</p>
@@ -144,7 +142,7 @@ export default function ProjectsPage() {
         </div>
 
         {/* Main Content */}
-        <div className="p-8">
+        <div className="p-4 md:p-8">
           {/* Add Project Form (removed as per user request) */}
           {/* Project Cards Grid */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -188,7 +186,7 @@ export default function ProjectsPage() {
                   </div>
 
                   {/* Meta Info */}
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
                       <div className="flex items-center gap-2 text-muted-foreground text-xs mb-1">
                         <Calendar size={16} />

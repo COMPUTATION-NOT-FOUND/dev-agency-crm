@@ -13,7 +13,7 @@ interface Meeting {
   location: string;
 }
 
-export function UpcomingMeetingsWidget({ userId, role }: { userId: number; role: string }) {
+export function UpcomingMeetingsWidget({ userId, role }: { userId: number | string; role: string }) {
   const [meetings, setMeetings] = useState<Meeting[]>([])
   const [loading, setLoading] = useState(true)
 
@@ -68,7 +68,7 @@ export function UpcomingMeetingsWidget({ userId, role }: { userId: number; role:
   if (loading) return <p className="text-xs text-muted-foreground">Loading...</p>
 
   return (
-    <Card className="bg-card border border-border h-full">
+    <Card className="bg-card border border-border">
       <CardHeader>
         <CardTitle className="text-lg text-foreground">Upcoming Meetings</CardTitle>
       </CardHeader>
