@@ -6,7 +6,9 @@
     "build": "next build",
     "dev": "next dev",
     "lint": "eslint .",
-    "start": "next start"
+    "start": "next start",
+    "db:setup": "node scripts/db-setup.mjs",
+    "db:seed": "node scripts/generate-seed.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",

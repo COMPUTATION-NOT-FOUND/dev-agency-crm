@@ -69,7 +69,7 @@ BEGIN
         JOIN
             clients c ON p.client_id = c.client_id
         WHERE
-            p.status IN ('active', 'completed');
+            p.status IN ('in_progress', 'completed');
 END;
 /
 
@@ -118,9 +118,9 @@ BEGIN
             -- For PMs: (Active Projects / 5.0) * 100
             CASE 
                 WHEN u.role = 'developer' THEN
-                    ROUND(((SELECT COUNT(DISTINCT t.proposal_id) FROM tasks t JOIN proposals p ON t.proposal_id = p.proposal_id WHERE t.locked_by = u.user_id AND p.status IN ('active', 'in_progress')) / 3.0) * 100)
+                    ROUND(((SELECT COUNT(DISTINCT t.proposal_id) FROM tasks t JOIN proposals p ON t.proposal_id = p.proposal_id WHERE t.locked_by = u.user_id AND p.status IN ('in_progress')) / 3.0) * 100)
                 WHEN u.role = 'pm' THEN
-                    ROUND(((SELECT COUNT(*) FROM proposals p WHERE p.pm_user_id = u.user_id AND p.status IN ('active', 'in_progress')) / 5.0) * 100)
+                    ROUND(((SELECT COUNT(*) FROM proposals p WHERE p.pm_user_id = u.user_id AND p.status IN ('in_progress')) / 5.0) * 100)
                 ELSE 0
             END AS workload,
             CASE WHEN u.is_active = 1 THEN 'Active' ELSE 'Inactive' END AS status
@@ -144,7 +144,7 @@ BEGIN
     SELECT client_id INTO v_client_id FROM clients WHERE user_id = p_user_id;
 
     SELECT COUNT(*) INTO p_proposals_count FROM proposals WHERE client_id = v_client_id;
-    SELECT COUNT(*) INTO p_active_projects_count FROM proposals WHERE client_id = v_client_id AND status = 'active';
+    SELECT COUNT(*) INTO p_active_projects_count FROM proposals WHERE client_id = v_client_id AND status = 'in_progress';
     SELECT COUNT(*) INTO p_completed_projects_count FROM proposals WHERE client_id = v_client_id AND status = 'completed';
     SELECT NVL(SUM(value), 0) INTO p_total_spent FROM proposals WHERE client_id = v_client_id AND status = 'completed';
 
@@ -432,14 +432,14 @@ BEGIN
     INTO p_active_projects_count
     FROM proposals
     WHERE pm_user_id = p_user_id
-    AND status IN ('active', 'in_progress');
+    AND status IN ('in_progress');
 
     -- Delayed Projects
     SELECT COUNT(*)
     INTO p_delayed_projects_count
     FROM proposals
     WHERE pm_user_id = p_user_id
-    AND status IN ('active', 'in_progress')
+    AND status IN ('in_progress')
     AND expected_close < SYSDATE;
 
     -- On Schedule Projects
@@ -447,7 +447,7 @@ BEGIN
     INTO p_on_schedule_projects_count
     FROM proposals
     WHERE pm_user_id = p_user_id
-    AND status IN ('active', 'in_progress')
+    AND status IN ('in_progress')
     AND expected_close >= SYSDATE;
 
     -- Completed Projects
@@ -497,7 +497,7 @@ BEGIN
         WHERE
             p.pm_user_id = p_user_id
             AND u.role = 'developer'
-            AND p.status IN ('active', 'in_progress')
+            AND p.status IN ('in_progress')
         GROUP BY
             u.user_id, u.name
         ORDER BY
@@ -605,7 +605,7 @@ BEGIN
         WHERE
             p.pm_user_id = p_user_id
             AND u.role = 'developer'
-            AND p.status IN ('active', 'in_progress')
+            AND p.status IN ('in_progress')
         GROUP BY
             u.user_id, u.name, u.role
         ORDER BY u.name;
@@ -621,7 +621,7 @@ CREATE OR REPLACE PROCEDURE get_admin_dashboard_stats (
 AS
 BEGIN
     SELECT COUNT(*) INTO p_total_clients FROM clients;
-    SELECT COUNT(*) INTO p_active_projects FROM proposals WHERE status IN ('active', 'in_progress');
+    SELECT COUNT(*) INTO p_active_projects FROM proposals WHERE status IN ('in_progress');
     SELECT COUNT(*) INTO p_pending_proposals FROM proposals WHERE status IN ('submitted', 'draft');
     SELECT COUNT(*) INTO p_active_users FROM users WHERE is_active = 1;
 
@@ -739,7 +739,7 @@ CREATE OR REPLACE PROCEDURE get_admin_conversion_data (
 AS
 BEGIN
     SELECT COUNT(*) INTO p_proposals_count FROM proposals;
-    SELECT COUNT(*) INTO p_approved_count FROM proposals WHERE status = 'approved';
+    SELECT COUNT(*) INTO p_approved_count FROM proposals WHERE status IN ('in_progress', 'completed');
     SELECT COUNT(*) INTO p_rejected_count FROM proposals WHERE status = 'rejected';
 END;
 /
@@ -756,9 +756,9 @@ BEGIN
     SELECT COUNT(*)
     INTO p_on_track_count
     FROM proposals
-    WHERE status IN ('active', 'in_progress', 'completed')
+    WHERE status IN ('in_progress', 'completed')
     AND (
-        (status IN ('active', 'in_progress') AND expected_close >= TRUNC(SYSDATE))
+        (status IN ('in_progress') AND expected_close >= TRUNC(SYSDATE))
         OR
         (status = 'completed' AND actual_close <= expected_close)
     );
@@ -769,9 +769,9 @@ BEGIN
     SELECT COUNT(*)
     INTO p_not_on_time_count
     FROM proposals
-    WHERE status IN ('active', 'in_progress', 'completed')
+    WHERE status IN ('in_progress', 'completed')
     AND (
-        (status IN ('active', 'in_progress') AND expected_close < TRUNC(SYSDATE))
+        (status IN ('in_progress') AND expected_close < TRUNC(SYSDATE))
         OR
         (status = 'completed' AND actual_close > expected_close)
     );
@@ -787,8 +787,14 @@ CREATE OR REPLACE PROCEDURE get_admin_summary_metrics (
 AS
 BEGIN
     SELECT NVL(SUM(value), 0) INTO p_total_revenue FROM proposals WHERE status = 'completed';
-    SELECT COUNT(*) INTO p_active_clients FROM clients;
-    p_conversion_rate := 0;
+    -- A client counts as active until 6 months after their last interaction.
+    SELECT COUNT(*) INTO p_active_clients FROM clients
+    WHERE last_interaction >= ADD_MONTHS(SYSTIMESTAMP, -6);
+    -- Share of decided proposals (approved or rejected) that were approved.
+    SELECT NVL(ROUND(100 * SUM(CASE WHEN status IN ('in_progress', 'completed') THEN 1 ELSE 0 END)
+                     / NULLIF(COUNT(*), 0)), 0)
+    INTO p_conversion_rate
+    FROM proposals WHERE status IN ('in_progress', 'completed', 'rejected');
     
     -- Global Team Utilization: Avg dev utilization
     SELECT NVL(ROUND(AVG(dev_utilization), 0), 0)
@@ -799,7 +805,7 @@ BEGIN
         FROM tasks t
         JOIN proposals p ON t.proposal_id = p.proposal_id
         WHERE t.locked_by IS NOT NULL
-        AND p.status IN ('active', 'in_progress')
+        AND p.status IN ('in_progress')
         GROUP BY t.locked_by
     );
 
@@ -939,7 +945,7 @@ BEGIN
             (SELECT COUNT(*) 
              FROM proposals p 
              WHERE p.pm_user_id = u.user_id 
-             AND p.status IN ('active', 'in_progress', 'approved')) AS "activeProjects"
+             AND p.status IN ('in_progress')) AS "activeProjects"
         FROM
             users u
         WHERE
@@ -961,7 +967,7 @@ BEGIN
     INTO v_active_projects 
     FROM proposals 
     WHERE pm_user_id = p_pm_user_id 
-    AND status IN ('active', 'in_progress', 'approved');
+    AND status IN ('in_progress');
 
     IF v_active_projects >= 5 THEN
         p_success := 0;
@@ -999,7 +1005,8 @@ BEGIN
     END IF;
 
     UPDATE proposals
-    SET status = 'active',
+    SET status = 'in_progress',
+        srs_approved = 1,
         admin_comments = p_comment
     WHERE proposal_id = p_proposal_id;
     
@@ -1089,7 +1096,7 @@ BEGIN
         LEFT JOIN
             users u ON p.pm_user_id = u.user_id
         WHERE
-            p.status IN ('active', 'in_progress', 'approved');
+            p.status IN ('in_progress');
 END;
 /
 
@@ -1234,7 +1241,7 @@ BEGIN
     FROM tasks t
     JOIN proposals p ON t.proposal_id = p.proposal_id
     WHERE t.locked_by = p_developer_id
-    AND p.status IN ('active', 'in_progress');
+    AND p.status IN ('in_progress');
 
     IF v_active_proj_count >= 3 THEN
         -- Check if developer is ALREADY on this project (re-assignment is fine)
@@ -1303,7 +1310,7 @@ BEGIN
             clients c ON p.client_id = c.client_id
         WHERE
             p.pm_user_id = p_user_id
-            AND p.status IN ('active', 'in_progress', 'approved');
+            AND p.status IN ('in_progress');
 END;
 /
 
@@ -1437,7 +1444,7 @@ BEGIN
             tasks t ON p.proposal_id = t.proposal_id
         WHERE
             t.locked_by = p_user_id
-            AND p.status IN ('active', 'in_progress');
+            AND p.status IN ('in_progress');
 END;
 /
 
@@ -1524,7 +1531,7 @@ BEGIN
         FROM tasks t
         JOIN proposals p ON t.proposal_id = p.proposal_id
         WHERE t.locked_by = p_user_id
-        AND p.status IN ('active', 'in_progress');
+        AND p.status IN ('in_progress');
 
         IF v_active_proj_count >= 3 THEN
             p_success := 0;
@@ -1678,14 +1685,14 @@ BEGIN
             FROM tasks t
             JOIN proposals p ON t.proposal_id = p.proposal_id
             WHERE t.locked_by = p_user_id
-            AND p.status IN ('active', 'in_progress');
+            AND p.status IN ('in_progress');
         ELSIF v_role = 'pm' THEN
              -- Check PM workload
             SELECT COUNT(*)
             INTO v_workload_count
             FROM proposals
             WHERE pm_user_id = p_user_id
-            AND status IN ('active', 'in_progress');
+            AND status IN ('in_progress');
         END IF;
 
         IF v_workload_count > 0 THEN
