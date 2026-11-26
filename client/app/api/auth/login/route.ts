@@ -3,12 +3,25 @@ import { checkPassword } from "@/lib/password"
 import { createSessionToken, SESSION_COOKIE, sessionCookieOptions, type SessionRole } from "@/lib/session"
 import { NextRequest, NextResponse } from "next/server"
 import oracledb from "oracledb"
+import { DEMO, demoUser } from "@/lib/demo"
+
+const DEMO_PASSWORD = "demo1234"
 
 export async function POST(req: NextRequest) {
   try {
     const { email, password } = await req.json()
     if (!email || !password) {
       return NextResponse.json({ error: "Enter your email and password." }, { status: 400 })
+    }
+
+    if (DEMO) {
+      const user = demoUser(email)
+      if (!user || password !== DEMO_PASSWORD) {
+        return NextResponse.json({ error: "This is the demo site. Use one of the demo accounts below." }, { status: 401 })
+      }
+      const res = NextResponse.json(user)
+      res.cookies.set(SESSION_COOKIE, await createSessionToken(user), sessionCookieOptions())
+      return res
     }
 
     const result = await executeQuery<{

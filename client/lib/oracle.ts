@@ -17,6 +17,20 @@ type OracleRows = Array<Record<string, any>>;
 type OracleOutBinds = Record<string, any>;
 
 /**
+ * Lowercases column names (Oracle returns unquoted aliases in upper case). A quoted camelCase
+ * alias such as "dueDate" is kept as written too, since some pages read the camelCase name
+ * and others the lowercase one.
+ */
+function normalizeRow(row: Record<string, any>): Record<string, any> {
+  const out: Record<string, any> = {};
+  for (const key in row) {
+    out[key.toLowerCase()] = row[key];
+    if (key !== key.toLowerCase() && key !== key.toUpperCase()) out[key] = row[key];
+  }
+  return out;
+}
+
+/**
  * Executes a SQL query against the Oracle database.
  * @param {string} query - The SQL query to execute.
  * @param {oracledb.BindParameters} [params={}] - The parameters for the query.
@@ -50,13 +64,7 @@ export async function executeQuery<T = any>(query: string, params: oracledb.Bind
           }
           await resultSet.close();
           // Lowercase keys for each row in the result set
-          lowercasedOutBinds[key.toLowerCase()] = rows.map((row: any) => {
-            const newRow: any = {};
-            for (const rowKey in row) {
-              newRow[rowKey.toLowerCase()] = row[rowKey];
-            }
-            return newRow;
-          });
+          lowercasedOutBinds[key.toLowerCase()] = rows.map(normalizeRow);
         } else {
            lowercasedOutBinds[key.toLowerCase()] = boundValue;
         }
@@ -66,13 +74,7 @@ export async function executeQuery<T = any>(query: string, params: oracledb.Bind
     
     // Lowercase keys for direct rows result
     if (result.rows) {
-        return (result.rows as any[]).map((row: any) => {
-            const newRow: any = {};
-            for (const rowKey in row) {
-                newRow[rowKey.toLowerCase()] = row[rowKey];
-            }
-            return newRow;
-        }) as T;
+        return (result.rows as any[]).map(normalizeRow) as T;
     }
 
     return result.rows as T;

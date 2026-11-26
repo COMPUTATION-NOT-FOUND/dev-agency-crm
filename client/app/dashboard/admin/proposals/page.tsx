@@ -198,11 +198,12 @@ export default function ProposalsPage() {
     return statusStyles[status.toLowerCase()] || "bg-muted text-muted-foreground"
   }
 
+  const countStatus = (status: string) => proposals.filter(p => p.status.toLowerCase() === status).length
   const pipelineStages = [
-    { stage: "Draft", count: proposals.filter(p => p.status.toLowerCase() === 'draft').length, color: "bg-muted/20" },
-    { stage: "Submitted", count: proposals.filter(p => p.status.toLowerCase() === 'submitted').length, color: "bg-primary/20" },
-    { stage: "Client Review", count: proposals.filter(p => p.status.toLowerCase() === 'client review').length, color: "bg-chart-1/20" },
-    { stage: "Approved", count: proposals.filter(p => p.status.toLowerCase() === 'approved').length, color: "bg-chart-3/20" },
+    { stage: "Draft", count: countStatus('draft'), color: "bg-muted/20" },
+    { stage: "Awaiting review", count: countStatus('submitted'), color: "bg-primary/20" },
+    { stage: "Approved, in delivery", count: countStatus('in_progress'), color: "bg-chart-3/20" },
+    { stage: "Rejected", count: countStatus('rejected'), color: "bg-destructive/10" },
   ];
 
   if (loading) {
@@ -222,14 +223,15 @@ export default function ProposalsPage() {
   }
 
   return (
-    <div className="flex min-h-full">
+    <div className="flex min-h-full">
+
       <div className="flex-1 min-w-0">
         {/* Top Bar */}
         <div className="bg-card border-b border-border sticky top-0 z-10">
           <div className="px-4 md:px-8 py-3 md:py-4 flex justify-between items-center">
             <div>
               <h1 className="text-2xl font-bold text-foreground">Proposals</h1>
-              <p className="text-sm text-muted-foreground">Manage proposal lifecycle: Draft → Sent → Approved</p>
+              <p className="text-sm text-muted-foreground">Review submitted proposals, then approve and assign a PM, ask for rework, or reject</p>
             </div>
           </div>
         </div>

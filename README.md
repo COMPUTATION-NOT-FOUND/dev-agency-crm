@@ -2,6 +2,8 @@
 
 An Online Transaction Processing (OLTP) application designed to manage clients, projects, proposals, teams, and meetings for software development companies. The system demonstrates an end-to-end relational database design with role-based access, CRUD functionality, and automated business workflows using triggers and stored procedures. Built with **Next.js** (React), **Node.js** and **Oracle Database**.
 
+**Live demo:** a read-only copy runs on Vercel with recorded sample data and no database behind it. Sign in with any demo account on the login page and look around every role. Changes aren't saved there. For the full workflow, run it locally with Oracle (below). <!-- TODO: add the Vercel URL once it is deployed -->
+
 ---
 
 ## Overview
@@ -94,7 +96,7 @@ Open [http://localhost:3000](http://localhost:3000). Every demo account uses the
 | Admin | ayesha@lumenlabs.test | Proposals to review, late invoices, revenue |
 | Project manager | omar@lumenlabs.test | Late milestones, projects, who has room |
 | Developer | bilal@lumenlabs.test | Today's tasks, overdue first |
-| Client | leila@saffronbistro.test | What they owe, project progress |
+| Client | leila@saffronbistro.test (live demo: tariq@indusfreight.test) | What they owe, project progress |
 
 The demo data is a small software house, Lumen Labs: 1 admin, 4 project managers, 15 developers and 12 client companies, with 22 proposals at every stage. Dates are relative to the day you run `db:setup`, so there is always something late, due this week and recently finished.
 
@@ -120,3 +122,32 @@ Open any project and the **Lifecycle** panel (`get_project_lifecycle`) shows whe
 ### Access rules
 
 Each API route checks the signed-in user's role and ownership (`client/lib/access.ts`). A client only sees their own proposals, projects and invoices, and a developer only sees the projects they are on.
+
+---
+
+## Deploying the read-only demo (Vercel)
+
+With `NEXT_PUBLIC_DEMO_MODE=1` the app needs no database:
+
+- Every `/api` GET is answered from `client/demo/fixtures.json`, keyed by role, path and query.
+- Writes return 403, and the page shows a "changes aren't saved" toast.
+- Sign-in accepts the four demo accounts with `demo1234`. Registration is off.
+
+1. Import the repo in Vercel and set **Root Directory** to `client`.
+2. Add the environment variables `NEXT_PUBLIC_DEMO_MODE=1` and `SESSION_SECRET` (any random string, 16+ characters).
+3. Set the production branch to `release` and deploy.
+
+To refresh the sample data after changing the schema or seed:
+
+```bash
+npm run db:setup && npm run dev      # local app on a fresh database
+npm run demo:record                  # signs in as each role and saves every API response
+```
+
+The recorder needs a local Chrome, or Edge with `BROWSER_CHANNEL=msedge`. It writes no password hashes.
+
+---
+
+## Credits
+
+Originally built by [LeonaKV18](https://github.com/LeonaKV18), Hadiya and Anis29017. This fork adds the one-command Oracle setup, demo data, role dashboards, the full proposal-to-payment workflow and the read-only demo mode.

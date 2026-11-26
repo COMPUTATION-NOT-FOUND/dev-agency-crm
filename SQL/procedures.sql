@@ -115,7 +115,10 @@ BEGIN
             u.name AS name,
             u.role AS role,
             u.email AS email,
-            (SELECT COUNT(DISTINCT t.proposal_id) FROM tasks t WHERE t.locked_by = u.user_id) AS projects,
+            CASE WHEN u.role = 'pm'
+                THEN (SELECT COUNT(*) FROM proposals p WHERE p.pm_user_id = u.user_id)
+                ELSE (SELECT COUNT(DISTINCT t.proposal_id) FROM tasks t WHERE t.locked_by = u.user_id)
+            END AS projects,
             -- Utilization: (Tasks In Progress / 3.0) * 100 for Developers
             -- For PMs: (Active Projects / 5.0) * 100
             CASE 
@@ -343,9 +346,13 @@ BEGIN
         JOIN
             proposals p ON t.proposal_id = p.proposal_id
         WHERE
-            t.locked_by = p_user_id
-            AND t.parent_task_id IS NULL -- Show only milestones
+            t.parent_task_id IS NULL -- milestones of projects where the developer holds a task
+            AND EXISTS (
+                SELECT 1 FROM tasks st
+                WHERE st.parent_task_id = t.task_id AND st.locked_by = p_user_id
+            )
         ORDER BY
+            CASE t.status WHEN 'in_progress' THEN 1 WHEN 'todo' THEN 2 ELSE 3 END,
             t.due_date ASC;
 END;
 /
@@ -1518,6 +1525,31 @@ BEGIN
 END;
 /
 
+-- All milestones (parent_task_id IS NULL) and their tasks for one project, with who has each task.
+CREATE OR REPLACE PROCEDURE get_all_project_tasks (
+    p_project_id IN NUMBER,
+    p_tasks_cursor OUT SYS_REFCURSOR
+)
+AS
+BEGIN
+    OPEN p_tasks_cursor FOR
+        SELECT
+            t.task_id AS id,
+            t.parent_task_id AS parentid,
+            t.title AS title,
+            t.description AS description,
+            t.status AS status,
+            TO_CHAR(t.due_date, 'YYYY-MM-DD') AS duedate,
+            t.priority AS priority,
+            t.locked_by AS lockedby,
+            u.name AS ownername
+        FROM tasks t
+        LEFT JOIN users u ON u.user_id = t.locked_by
+        WHERE t.proposal_id = p_project_id
+        ORDER BY t.due_date NULLS LAST, t.task_id;
+END;
+/
+
 -- Procedure for Developer to lock (claim) a task
 CREATE OR REPLACE PROCEDURE lock_task (
     p_task_id IN NUMBER,
@@ -1621,10 +1653,24 @@ CREATE OR REPLACE PROCEDURE review_task (
     p_success OUT NUMBER
 )
 AS
+    v_parent NUMBER;
+    v_open NUMBER;
 BEGIN
     UPDATE tasks
     SET status = p_status
-    WHERE task_id = p_task_id;
+    WHERE task_id = p_task_id
+    RETURNING parent_task_id INTO v_parent;
+
+    -- Roll the change up to the milestone: done once every subtask is done,
+    -- in progress as soon as any subtask moves.
+    IF v_parent IS NOT NULL THEN
+        SELECT COUNT(*) INTO v_open FROM tasks
+        WHERE parent_task_id = v_parent AND status <> 'done';
+        UPDATE tasks
+        SET status = CASE WHEN v_open = 0 THEN 'done' ELSE 'in_progress' END
+        WHERE task_id = v_parent
+          AND (v_open = 0 OR p_status <> 'todo' OR status = 'done');
+    END IF;
 
     p_success := 1;
     COMMIT;
@@ -1643,10 +1689,26 @@ CREATE OR REPLACE PROCEDURE complete_project (
 AS
     v_client_id NUMBER;
     v_amount NUMBER;
+    v_status VARCHAR2(20);
+    v_open NUMBER;
 BEGIN
-    SELECT client_id, value INTO v_client_id, v_amount
+    SELECT client_id, value, status INTO v_client_id, v_amount, v_status
     FROM proposals
     WHERE proposal_id = p_proposal_id;
+
+    -- 3: only a project in delivery can be completed (no second invoice).
+    IF v_status <> 'in_progress' THEN
+        p_success := 3;
+        RETURN;
+    END IF;
+
+    -- 2: every milestone and task must be done first.
+    SELECT COUNT(*) INTO v_open FROM tasks
+    WHERE proposal_id = p_proposal_id AND status <> 'done';
+    IF v_open > 0 THEN
+        p_success := 2;
+        RETURN;
+    END IF;
 
     -- Update Project Status
     UPDATE proposals

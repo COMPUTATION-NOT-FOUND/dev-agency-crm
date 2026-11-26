@@ -217,7 +217,8 @@ export default function PMProjectDetailsPage({ params }: { params: Promise<{ id:
             fetchProjectData(projectId); // Refresh to show updated status
             setProgressKey((k) => k + 1)
         } else {
-            notify("Failed to complete project.");
+            const body = await res.json().catch(() => ({}));
+            notify(body.error || "Failed to complete project.");
         }
     } catch (err) {
         console.error("Error completing project:", err);
