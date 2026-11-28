@@ -1,4 +1,4 @@
-# B2B CRM for Software Houses
+# Dev Agency CRM
 
 An Online Transaction Processing (OLTP) application designed to manage clients, projects, proposals, teams, and meetings for software development companies. The system demonstrates an end-to-end relational database design with role-based access, CRUD functionality, and automated business workflows using triggers and stored procedures. Built with **Next.js** (React), **Node.js** and **Oracle Database**.
 
@@ -51,7 +51,7 @@ This repository contains:
 
 ## Goals
 
-  - Design and implement a fully functional B2B CRM system with end-to-end relational database integration, demonstrating normalization and data integrity in a real-world OLTP scenario.  
+  - Design and implement a fully functional CRM system for a software agency with end-to-end relational database integration, demonstrating normalization and data integrity in a real-world OLTP scenario.  
   - Implement role-based dashboards, access control, and automated business workflows using triggers and stored procedures. 
   - Provide a scalable, maintainable, and user-friendly web application using **Node.js** and **React.js** integrated with **Oracle RDBMS**.
 
