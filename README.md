@@ -2,7 +2,7 @@
 
 An Online Transaction Processing (OLTP) application designed to manage clients, projects, proposals, teams, and meetings for software development companies. The system demonstrates an end-to-end relational database design with role-based access, CRUD functionality, and automated business workflows using triggers and stored procedures. Built with **Next.js** (React), **Node.js** and **Oracle Database**.
 
-**Live demo:** a read-only copy runs on Vercel with recorded sample data and no database behind it. Sign in with any demo account on the login page and look around every role. Changes aren't saved there. For the full workflow, run it locally with Oracle (below). <!-- TODO: add the Vercel URL once it is deployed -->
+**Live demo:** <https://dev-agency-crm.vercel.app>. A read-only copy runs on Vercel with recorded sample data and no database behind it. Sign in with any demo account on the login page and look around every role. Changes aren't saved there. For the full workflow, run it locally with Oracle (below).
 
 ---
 
